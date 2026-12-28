@@ -1,0 +1,252 @@
+# Project 2 — Snakes & Ladders
+
+## Description
+
+Our own version of the classic **Snakes and Ladders** game. Play alone against AI, or together with friends online.
+
+The game goes beyond the classic: different maps, lots of visual effects, and interesting interactions (not only snakes and ladders). Multiplayer will have a **ladder and ranking**.
+
+## Platform & Architecture
+
+- **Web game:** runs in the browser, with nothing to install.
+- **Server required:** it handles accounts, coins/gems, wins, and the ladder and ranking.
+- **Server-authoritative:** the server owns dice rolls, moves, special-square effects, and rewards. The browser displays the game and sends player actions.
+- **Same rules everywhere:** single-player (vs AI) and multiplayer use the same game rules.
+- **Separation of concerns:** game rules are kept separate from rendering, so they can run on the server or the client.
+
+## Requirements
+
+### 1. Board
+- The board is not fixed: different maps have different numbers of squares and layouts.
+- As in the classic game, a **ladder** moves a player up and a **snake** moves a player down.
+- Each map has its own background music.
+
+### 2. Players
+- 2 to 6 players.
+- Six characters: **Lila, Luna, May, Jake, Alex, Zoro**.
+
+### 3. Movement
+- The player clicks the dice. The number rolled is how many squares the character moves.
+- The dice is a single **D6** (values 1–6).
+- **Finishing:** the player does **not** need an exact roll. Any roll that reaches or passes the last square finishes.
+- Turn order: Lila → Luna → May → Jake → Alex → Zoro.
+- **Chain effects:** if an effect moves a player onto another special square, that square triggers too. Chains can loop, so a turn is limited to **10 triggered effects**. When the limit is reached, the players are notified and the turn passes to the next player (the player stays where they are).
+
+### 4. Special squares
+Every special square triggers when a player **stops on it**.
+
+| Square | Effect |
+|---|---|
+| **Min Square** | The player moves back **1 to 3 squares** (random). |
+| **13 Womp Womp** | The player is sent to the start. |
+| **Little Story** | The player gets a story to read. It is added to their **story collection**, so they can read it again whenever they like. A Little Story square is **always the very next square after a Min Square**. |
+| **The Helper** | Gives a **power-up** to the player who is closest to the start. If two or more players share the closest square, they all get the same power-up. |
+| **Good or Bad** | The player gets something good (50%) or something bad (50%). This is also where **special items** are obtained. |
+| **The X** | Random outcome: **−10 squares** (40%), **back to the start** (30%), **swap with the player closest to the start** (20%), or **stay on the same square** (10%). |
+| **Reroll** | The player rolls the dice again. |
+| **Tell Me a Joke** | The player is shown the start of a joke (e.g. "What did the chick say to the egg? …"). Every *other* player gets a small screen asking "Did you like the joke?" with two options: "I like the joke" / "I don't like the joke". If **half or more** of the other players vote that they liked it, the player gets **+50 coins**. |
+| **Miss a Turn** | The player misses their next turn. |
+| **Swap with Loser** | The player swaps places with the player closest to the start. |
+
+**"Closest to the start" rules** (The Helper, The X, Swap with Loser):
+- The player who just landed **counts** when finding the closest player.
+- If the landing player is already the closest, **nothing happens** (e.g. no swap).
+- If a "back" movement (e.g. −10 squares) would go below the start, the player **goes to the start**.
+
+### 5. Special items
+Special items are obtained on the **Good or Bad** square.
+
+| Item | Effect |
+|---|---|
+| **The Trap** | The player marks a square (only the owner can see the trap) and chooses the trap type: *explode and fly to the start*, *skip one turn*, or *get pushed 10 squares back*. When the trap triggers, the owner gets the item back and can use it again. The player who placed a trap cannot trigger it. |
+| **Send to Start** | Send a player of your choice to the start position. |
+| **Swap** | Swap your position with any player. |
+
+**Holding and using items:**
+- Items can be **saved for later use**.
+- A player can hold up to **3 items** at once.
+- If the player already holds 3 items and gets a new one, they can **swap** the new item for one they hold (the swapped-out item is dropped), or keep what they have and drop the new item.
+- Items can only be used **during the player's own turn**.
+
+### 6. Winning and rewards
+
+| Place | Coins | Gems | Wins |
+|---|---|---|---|
+| 1st | 1000 | 25 | +1 |
+| 2nd | 500 | 20 | — |
+| 3rd | 250 | 15 | — |
+| 4th | 125 | 10 | — |
+| 5th | 60 | 5 | — |
+| 6th | 30 | 0 | — |
+
+- Players are ranked in the order they reach the finish. Finished players take no more turns.
+- The game ends when only **one player is left** who has not finished. That player takes the last place. For example, a 2-player game ends as soon as one player finishes, and a 3-player game ends when two players have finished.
+- Gems drop by 5 for each place below 1st, so 6th place gets 0.
+- Coins and gems are used to **buy things**.
+- Other coin rewards: +50 coins from the Tell Me a Joke square.
+
+### 7. Graphics
+- **General:** 3D, isometric projection.
+- **Effects:** explosions, fireworks, sparkles, teleportation, lightning-speed boost trail, freeze, screen shake.
+
+### 8. Sound
+- **Background music:** each map has its own composition.
+- **Effects:** dice roll, explosion, fireworks, character movement, bells, teleportation, and so on. Each square type may have its own sound when a character stops on it.
+
+### 9. Game menus
+- **Start menu:** Start Game, Character, Story Collection, Settings.
+- **Settings:**
+  - Sound volume (+/−)
+  - Music (on/off)
+  - Language: English, Dutch, Russian, German
+  - Theme: Candy World, Space, 1919 Style, School, plus one per season (Winter, Summer, Spring, Fall). A theme applies to the **whole game**, not to individual maps.
+
+### 10. Ladder and ranking
+A ladder and ranking for the multiplayer game.
+
+### 11. Game modes
+- **Single player** against AI.
+- **Multiplayer** with other people and/or AI.
+- **Game setup** works like in Heroes of Might and Magic III: there is one slot per character (Lila, Luna, May, Jake, Alex, Zoro), and each slot is set to **Human**, **AI**, or **Empty**.
+- There is **one AI difficulty level** for now.
+
+## Deferred decisions (to define later)
+
+Not needed for the MVP. To be revisited after it.
+
+- [ ] **The Helper:** what is a power-up? Is it the same as a special item, or something different? What power-ups exist?
+- [ ] **Good or Bad:** what are the good and bad outcomes? What is the chance of getting an item, and which one?
+- [ ] **Tell Me a Joke:**
+  - Where do the jokes come from (fixed list, per language)?
+  - Is the punchline shown after the vote?
+  - Is there a time limit for voting?
+  - What happens with a single human player, or when the others are AI (does AI vote)?
+  - Does "half or more" mean at least 50%?
+- [ ] **The Trap:**
+  - What does "can't use the same kind of trap" mean? Can the owner not place the same trap type again after one triggers?
+  - Can there be several traps on the board at once?
+  - Does a trap affect only the first player who stops on its square?
+- [ ] **Shop:** what can be bought with coins and gems (characters, themes, cosmetics, …)?
+- [ ] **Ladder and ranking:** which rating system? Seasons? Matchmaking?
+- [ ] **Story Collection:** how many stories are there, are they available in all languages, and are they tied to a map or a theme?
+- [ ] **Characters:** are they purely cosmetic, or do they have abilities?
+- [ ] **Accounts:** what login method will be used?
+- [ ] **Finished players in multiplayer:** what do they see while the others keep playing (watching the board, leaving early)? And what if a player quits or disconnects mid-game: do they get a rank?
+
+## MVP / Prototype (draft)
+
+**Goal:** a minimal playable version for testing the core loop: set up a game, roll the dice, move, trigger special squares, and race AI opponents to the finish.
+
+### In scope
+- **Platform:** desktop browser only.
+- **Board:** a single map with 42 squares, loaded from a map file (see *Map file* below).
+- **Players:** exactly **2**: one human and one AI.
+- **Game setup:** a simple setup screen where the player picks **their own character** and the **AI's character**. Each can also be set to **Random** (the two characters must be different). Characters are cosmetic placeholders. The full Heroes of Might and Magic III-style slot setup (Human / AI / Empty for each of the six characters) comes after the MVP.
+- **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
+- **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
+- **Special squares:** Min Square and 13 Womp Womp only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
+- **Snakes and ladders:** as defined in the map file.
+- **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
+- **Finishing:** squares are numbered 1–42, the start is position 0, and reaching or passing 42 finishes. The game ends when only one player is left who has not finished (see Requirements).
+- **Graphics:** simple placeholders (flat-colored squares, simple shapes for characters and dice). No real 3D models or effects.
+- **Screens:** game setup → game → result screen (winner, "play again").
+
+### Out of scope
+- Multiplayer (more than one human), games with more than 2 players, the full slot-based game setup, accounts, ladder and ranking
+- All other special squares and all special items
+- Other maps, themes, languages, and the story collection
+- Rewards (coins, gems, wins)
+- Sound and music
+- Real isometric 3D graphics and visual effects
+- Mobile and touch support
+- A server (the MVP runs entirely in the browser)
+
+### Map file
+Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml`.
+
+**Format: YAML (recommended).** It allows comments (useful for noting why a snake is where it is), is easy to read and edit, and is validated when the game loads, with clear error messages. JSON would also work with exactly the same structure, but has no comments.
+
+```yaml
+# maps/starter-42.yaml
+id: starter-42
+name: Starter Map
+
+# Squares are numbered 1..squares. The start is position 0 and is not a square.
+squares: 42
+
+# Board drawing: a zigzag grid. Rows are derived (42 / 7 = 6 rows).
+layout:
+  type: zigzag        # row 1 runs left to right, row 2 right to left, ...
+  columns: 7
+
+# A ladder moves the player up, a snake moves the player down.
+ladders:
+  - { from: 3,  to: 15 }
+  - { from: 9,  to: 24 }
+  - { from: 26, to: 37 }
+
+snakes:
+  - { from: 20, to: 6 }
+  - { from: 29, to: 11 }
+  - { from: 35, to: 21 }
+  - { from: 40, to: 23 }
+
+# Special squares. `type` is the square's ID in the game rules.
+special:
+  - { square: 13, type: womp_womp }
+  - { square: 18, type: min }
+  - { square: 33, type: min }
+```
+
+**Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
+
+**Checks done when a map is loaded** (the game refuses to start and shows what is wrong):
+- Every square number is between 1 and `squares`.
+- A ladder's `to` is higher than its `from`, and a snake's `to` is lower.
+- A square has only one role: a ladder start, a snake head, or a special square.
+- Ladders and snakes do not start on square 0 or end beyond the last square.
+- A snake or special square cannot sit on the last square, because reaching it finishes the game (a ladder may end there).
+- Unknown keys and unknown special square types are rejected, which catches typos.
+
+**Design notes for the starting map** (not enforced by the loader):
+- Ladder tops and snake tails never sit on a special square or on the bottom of a ladder / head of a snake, so there are no chained effects.
+- The 1–3 squares before each Min Square (15–17 and 30–32) contain no ladder bottoms, snake heads or special squares, so Min Square never chains into another effect.
+
+Later, the same file can also hold per-map settings (for example the background music) and, for the full game, the rule that a Little Story square follows every Min Square.
+
+### Tech stack
+- **Language:** TypeScript everywhere (client now, server later).
+- **Game rules:** a standalone TypeScript module with **no browser code**. It takes the map, the players, and a dice source, and returns the result of each turn. This is the part that later moves to the server. The dice source is injected, so tests can use fixed rolls. The rules handle any number of players (2–6) and the "last player left" ending, and are tested with 3 or more players, even though the MVP only plays with 2.
+- **Map files:** YAML, read with a YAML library and validated with a schema (for example zod) when loaded.
+- **Client:** Vite + Three.js with an orthographic (isometric-style) camera, using flat boxes as placeholders. This matches the final 3D isometric direction, so graphics can be upgraded without changing the game logic.
+- **UI screens** (game setup, result): plain HTML/CSS on top of the canvas.
+- **Tests:** Vitest for the rules module.
+- **Server (later):** Node.js with WebSockets, reusing the same rules module.
+
+### Done criteria
+The MVP is finished when:
+1. The game starts in a desktop browser with a setup screen where the player picks their own character and the AI's character, or chooses random for either.
+2. All players start at position 0 and take turns in character order.
+3. The human clicks the dice, sees the D6 result, and the token moves that many squares.
+4. AI players play their turns automatically.
+5. Ladders and snakes move the token correctly, as defined in the map file.
+6. Min Square moves the token back 1–3 squares (random), and 13 Womp Womp sends it to the start.
+7. The game ends when one of the two players finishes, shows the result (winner and runner-up), and offers "play again".
+8. The map is loaded from `maps/starter-42.yaml`, and an invalid map gives a clear error.
+9. Automated tests cover movement, finishing and ranking, ladders, snakes, both special squares, the chain limit, turn order, and map validation, using fixed dice rolls.
+
+### Questions for the MVP
+None at the moment.
+
+## Development
+
+```bash
+npm install        # once
+npm run dev        # start the game at http://localhost:5173
+npm test           # rules tests (Vitest)
+npm run typecheck  # TypeScript, including a check that src/rules has no browser code
+npm run build      # production build into dist/
+```
+
+## Notes
+- Custom icon/model for coins.

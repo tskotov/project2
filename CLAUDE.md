@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A web "Snakes and Ladders" game with extra special squares, items, and (later) online multiplayer with ladder/ranking. `README.md` is the source of truth for requirements. It separates the full-game requirements from the **MVP section** and a list of **deferred decisions**. Read the MVP section before adding features: anything outside it is out of scope until the user says otherwise. Do not invent rules; if a rule is a deferred decision, ask.
+
+The MVP is built: one human vs one AI on the 42-square starter map, desktop browser, placeholder 3D graphics, no sound, no server.
+
+## Commands
+
+```bash
+npm run dev          # Vite dev server (http://localhost:5173)
+npm test             # all tests (Vitest, run once)
+npx vitest run src/rules/game.test.ts           # one test file
+npx vitest run -t "chain effects"               # tests matching a name
+npm run typecheck    # tsc for the whole project + tsc -p tsconfig.rules.json
+npm run build        # typecheck + production build
+```
+
+There is no linter configured.
+
+## Architecture
+
+- **`src/rules/`**: the game rules, pure TypeScript with **no browser code**. `tsconfig.rules.json` compiles it with only the ES2022 lib (no DOM), and `npm run typecheck` runs it, so accidental DOM use fails the check. This module is meant to move to a server later (the server will be authoritative for dice, moves, effects, and rewards).
+  - `game.ts`: `createGame`, `playTurn(state, rng)` returning `{ state, events }`, `ranking`. State is immutable; `playTurn` returns a new state. The UI replays the returned `GameEvent`s as animations and log messages.
+  - `rng.ts`: the `Rng` interface. Randomness is always injected (dice and Min Square). Tests use `fixedRng([...])` for exact rolls and `seededRng`.
+  - `map.ts`: `parseMap(yamlText)` (YAML, zod schema, then `checkMapRules`). Throws `MapValidationError` listing every problem.
+  - `layout.ts`: zigzag grid coordinates. `setup.ts`: random/explicit character assignment.
+- **`maps/starter-42.yaml`**: the map data (ladders, snakes, special squares). Maps are data, not code. The client imports it with `?raw` and calls `parseMap`; an invalid map shows an error screen instead of starting.
+- **`src/client/`**: Vite + Three.js client. `board.ts` (orthographic isometric scene, placeholder boxes, token tweens), `hud.ts` (side panel, dice, log), `screens.ts` (setup, result, map error), `controller.ts` (runs a game: waits for the human roll, auto-plays the AI, replays events in order), `main.ts` (wiring).
+
+## Rules that are easy to get wrong
+
+- Positions: the start is **0**, squares are **1..squares**, and reaching or passing the last square finishes (no exact roll needed).
+- Turn order is the fixed character order (Lila, Luna, May, Jake, Alex, Zoro), not "human first".
+- The game ends when only one player has not finished; that player takes the last place.
+- Effects chain (snake, ladder, special square), limited to 10 per turn (`MAX_CHAIN_EFFECTS`). At the limit a `chain_limit` event is emitted and the player stays where they are.
+- Special squares not in the MVP (`little_story`, `helper`, ...) are accepted in map files but currently have no effect (`resolveEffect` in `game.ts`).
+- The map checks reject: out-of-range squares, ladders going down, snakes going up, a square with two roles, and snakes/special squares on the last square.

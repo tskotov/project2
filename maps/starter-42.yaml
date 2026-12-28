@@ -1,0 +1,30 @@
+# The MVP map. Edit freely: the game validates this file when it loads
+# and refuses to start with a clear message if something is wrong.
+id: starter-42
+name: Starter Map
+
+# Squares are numbered 1..squares. The start is position 0 and is not a square.
+squares: 42
+
+# Board drawing: a zigzag grid. Rows are derived (42 / 7 = 6 rows).
+layout:
+  type: zigzag        # row 1 runs left to right, row 2 right to left, ...
+  columns: 7
+
+# A ladder moves the player up, a snake moves the player down.
+ladders:
+  - { from: 3,  to: 15 }
+  - { from: 9,  to: 24 }
+  - { from: 26, to: 37 }
+
+snakes:
+  - { from: 20, to: 6 }
+  - { from: 29, to: 11 }
+  - { from: 35, to: 21 }
+  - { from: 40, to: 23 }
+
+# Special squares. `type` is the square's ID in the game rules.
+special:
+  - { square: 13, type: womp_womp }
+  - { square: 18, type: min }
+  - { square: 33, type: min }
