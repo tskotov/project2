@@ -186,7 +186,7 @@ Not needed for the MVP. To be revisited after it.
 - **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).
 - **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
 - **Finishing:** squares are numbered 1–42, the start is position 0, and reaching or passing 42 finishes. The game ends when only one player is left who has not finished (see Requirements).
-- **Graphics:** simple placeholders for the board (flat-colored squares) and the dice. No real 3D models or effects.
+- **Graphics:** the board has a **wooden board-game look** (see *Visual styles* below), with animations on the squares. The dice are still a simple placeholder.
 - **Figures:** each player's figure is a flat round stand (wider than tall, in the character's color) with a paper cut-out of the character standing in it, like the cardboard figures of a board game. The six characters are drawn as anime-style teenagers (see *Character designs* below). The art is drawn in code (SVG) and is a first version that can be replaced by hand-made art later.
 - **Figures on a square:** a single figure stands exactly in the center of its square. When several figures share a square, they are spread out equally around the center, and the others make room when one arrives or leaves.
 - **Hotkeys:** Space rolls, 1 / 2 / 3 use the items, and all of them can be changed in Settings → Hotkeys (see *Game menus*).
@@ -297,6 +297,38 @@ In both layouts the start is just before square 1, outside the grid.
 - The 1–3 squares before each Min Square (15–17 and 30–32) contain no ladder bottoms or snake heads. The exception is **square 30, a Mice Square**: when the Min Square on 33 moves a player back 3, they land on 30 and the mouse visits them (a chained effect).
 
 Later, the same file can also hold per-map settings (for example the background music) and, for the full game, the rule that a Little Story square follows every Min Square.
+
+### Visual styles (themes)
+
+How the squares and the board look is decided by a **theme**, so new styles can be added without touching the game.
+
+**Wooden board game (the default):** the squares are wooden tiles with visible grain, stained a color for the special squares (green ladder, red snake, orange Min Square, purple Womp Womp, grey Mice Square, gold Finish). They sit in a wooden tray (with a rim) on a wooden table, lit by warm light with soft shadows. The number is burned into the wood, and every special square has a hand-painted picture:
+
+| Square | Picture |
+|---|---|
+| Start | a green arrow (with a small deck for the start pad to lie on) |
+| Finish | a gold medal with a star, and a flag |
+| Ladder / Snake | a wooden ladder / a snake (the target square is written below, e.g. "▲ 15") |
+| Min Square | an orange arrow pointing back |
+| Womp Womp | a sad purple face |
+| Mice Square | a mouse hole, and a wedge of cheese |
+| Squares that are not working yet | a question mark |
+
+On a spiral map the walls are dark wood with a light top rail.
+
+**Classic:** the first look of the game (flat colored tiles with the number written on them, no shadows, no tray). It is kept as a second theme, and shows that a theme is only a set of choices. Open the game with `?theme=classic` at the end of the address to see it.
+
+**Animations** (the same in every theme; a theme only chooses the colors):
+- **Hover:** the square under the mouse lifts a little and glows (it does not lift while a figure stands on it).
+- **Landing:** when a figure lands on a square, the square dips like a pressed key and springs back, and a little dust rises. A figure hopping over squares presses each one lightly.
+- **Min Square:** dust is kicked up when a figure is thrown back from it. The arrow on the square nudges backwards every few seconds.
+- **Womp Womp:** a swirl of purple smoke when a figure is sent back to the start. The sad face sways and the square glows purple.
+- **Mice Square:** now and then a mouse peeks out of the hole and looks around (not while a figure stands on the square). Cheese crumbs fly when a mouse steals an item.
+- **Finish:** the flag waves, the square glows gold and sparkles float up.
+- **Start:** the arrow bobs forward.
+- **Squares that are not working yet:** a slow golden glow.
+
+**Adding a style later:** a theme is one file (the lights, the tile materials, how the top of a square is painted, the pictures, the base the board sits on, the colors of walls, ladders, snakes and effects) plus one line in the list of themes. Every kind of square must have an entry for its picture (or "none"), so a new kind of square cannot be added without deciding how it looks in every theme. Choosing a theme in the game itself (Settings > Theme) is not built yet.
 
 ### Tech stack
 - **Language:** TypeScript everywhere (client now, server later).

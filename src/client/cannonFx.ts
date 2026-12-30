@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { disposeTree, easeOut, tween } from './threeUtils.js';
+import { Props, ball, debris, smoke } from './particles.js';
+import { easeOut, tween } from './threeUtils.js';
 
 /** The look of Timo's Cannon on the board: a toy cannon appears, fires, and the ball hits a square. */
-
-const rand = (min: number, max: number): number => min + Math.random() * (max - min);
 
 function buildCannon(): { group: THREE.Group; barrel: THREE.Group; muzzle: THREE.Object3D } {
   const iron = new THREE.MeshLambertMaterial({ color: 0x56657a });
@@ -42,77 +41,6 @@ function buildCannon(): { group: THREE.Group; barrel: THREE.Group; muzzle: THREE
   barrel.add(tube, ring, breech, muzzle);
   group.add(barrel);
   return { group, barrel, muzzle };
-}
-
-function ball(radius: number, color: number, opacity: number): THREE.Mesh {
-  return new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 14, 14),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity }),
-  );
-}
-
-/** Temporary objects: added to the scene, removed and freed when the effect ends. */
-class Props {
-  constructor(private readonly scene: THREE.Scene) {}
-
-  add<T extends THREE.Object3D>(object: T): T {
-    this.scene.add(object);
-    return object;
-  }
-
-  remove(object: THREE.Object3D): void {
-    this.scene.remove(object);
-    disposeTree(object);
-  }
-}
-
-/** Soft grey smoke puffs that drift up, grow and fade. Not awaited by the shot. */
-function smoke(props: Props, at: THREE.Vector3, count: number, spread: number, rise: number, ms: number): Promise<void> {
-  return Promise.all(
-    Array.from({ length: count }, () => {
-      const shade = rand(0.62, 0.92);
-      const puff = props.add(ball(rand(0.1, 0.17), new THREE.Color(shade, shade, shade * 1.02).getHex(), 0.85));
-      const start = at.clone().add(new THREE.Vector3(rand(-spread, spread), rand(0, 0.15), rand(-spread, spread)));
-      const drift = new THREE.Vector3(rand(-spread, spread), rise * rand(0.7, 1.2), rand(-spread, spread));
-      puff.position.copy(start);
-      return tween(ms * rand(0.8, 1.2), (t) => {
-        puff.position.copy(start).addScaledVector(drift, easeOut(t));
-        puff.scale.setScalar(1 + 2.2 * t);
-        (puff.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - t);
-      }).then(() => props.remove(puff));
-    }),
-  ).then(() => undefined);
-}
-
-/** Bits of tile and dust thrown up by the hit. Not awaited by the shot. */
-function debris(props: Props, at: THREE.Vector3, ms: number): Promise<void> {
-  const colors = [0xf3e9d2, 0xe6d8b8, 0x8a7a5a, 0x4a4040];
-  return Promise.all(
-    Array.from({ length: 16 }, () => {
-      const size = rand(0.05, 0.1);
-      const bit = props.add(
-        new THREE.Mesh(
-          new THREE.BoxGeometry(size, size, size),
-          new THREE.MeshLambertMaterial({ color: colors[Math.floor(Math.random() * colors.length)] ?? 0x8a7a5a }),
-        ),
-      );
-      const angle = rand(0, Math.PI * 2);
-      const speed = rand(0.9, 2.2);
-      const velocity = new THREE.Vector3(Math.cos(angle) * speed, rand(2.4, 4.2), Math.sin(angle) * speed);
-      const spin = new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9));
-      const seconds = ms / 1000;
-      return tween(ms, (t) => {
-        const s = t * seconds;
-        bit.position.set(
-          at.x + velocity.x * s,
-          Math.max(at.y, at.y + 0.1 + velocity.y * s - 4.9 * s * s),
-          at.z + velocity.z * s,
-        );
-        bit.rotation.set(spin.x * s, spin.y * s, spin.z * s);
-        bit.scale.setScalar(t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1);
-      }).then(() => props.remove(bit));
-    }),
-  ).then(() => undefined);
 }
 
 export interface CannonShot {

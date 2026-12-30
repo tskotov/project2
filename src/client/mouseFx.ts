@@ -12,14 +12,14 @@ import { disposeTree, easeOut, tween } from './threeUtils.js';
 const SCALE = 1.25;
 const INK = 0x2a2233;
 
-interface MouseModel {
+export interface MouseModel {
   readonly group: THREE.Group;
   /** Tilts the mouse up (stands on its hind legs) and down (sniffing). */
   readonly pivot: THREE.Group;
   readonly tail: THREE.Group;
 }
 
-function buildMouse(): MouseModel {
+export function buildMouse(): MouseModel {
   const fur = new THREE.MeshLambertMaterial({ color: 0x9aa3b2 });
   const light = new THREE.MeshLambertMaterial({ color: 0xc9d0da });
   const pink = new THREE.MeshLambertMaterial({ color: 0xf2a0b4 });

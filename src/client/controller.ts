@@ -27,6 +27,7 @@ import { actionForKey, getHotkeys, itemSlotOf, keyLabel } from './hotkeys.js';
 import { ItemBar } from './itemBar.js';
 import { describeSquare } from './squareInfo.js';
 import { SquareTip } from './squareTip.js';
+import { getTheme, type Theme } from './theme/index.js';
 
 const AI_THINK_MS = 700;
 const AFTER_TURN_MS = 250;
@@ -119,12 +120,13 @@ export class GameController {
     players: readonly PlayerSetup[],
     private readonly callbacks: GameCallbacks,
     private readonly rng: Rng = mathRng(),
+    theme: Theme = getTheme(),
   ) {
     this.state = createGame(map, players);
     const humans = this.state.players.filter((p) => p.kind === 'human');
     this.soleHuman = humans.length === 1 ? (humans[0]?.character ?? null) : null;
 
-    this.board = new Board(boardContainer, map);
+    this.board = new Board(boardContainer, map, theme);
     this.board.setPlayers(this.state.players);
     boardContainer.append(this.itemBar.root, this.squareTip.root);
     this.board.onHover((square) =>

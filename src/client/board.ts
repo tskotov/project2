@@ -1,15 +1,26 @@
 import * as THREE from 'three';
-import { CHARACTERS, cellOf, rowCount, wallsOf, type Character, type ItemId, type MapDef, type MoveReason } from '../rules/index.js';
+import {
+  CHARACTERS,
+  cellOf,
+  rowCount,
+  squareKind,
+  wallsOf,
+  type Character,
+  type ItemId,
+  type MapDef,
+  type MoveReason,
+} from '../rules/index.js';
 import { CHARACTER_COLORS } from './characters.js';
 import { playCannonShot } from './cannonFx.js';
 import { itemImageUrl } from './itemArt.js';
 import { loadTexture, playMouseVisit } from './mouseFx.js';
 import { FIGURE_HEIGHT, FIGURE_WIDTH, figureTexture } from './figures.js';
+import { TILE_TOP } from './boardConstants.js';
+import { Props, debris, smoke } from './particles.js';
+import { SquareView, tileGeometry } from './squareView.js';
+import type { BoardExtents, Theme } from './theme/index.js';
 import { disposeTree, tween } from './threeUtils.js';
 
-const TILE_TOP = 0.1;
-/** How thick a tile (a flat box) is: from TILE_TOP down. */
-const TILE_THICKNESS = 0.2;
 const HOP_MS = 220;
 const SLIDE_MS = 650;
 const SETTLE_MS = 200;
@@ -22,25 +33,6 @@ function tokenScale(count: number): number {
   if (count >= 5) return 0.68;
   return count >= 3 ? 0.8 : 1;
 }
-
-const COLORS = {
-  background: 0xdfe8f2,
-  tileA: 0xf3e9d2,
-  tileB: 0xe6d8b8,
-  ladderStart: 0xbfe3b4,
-  snakeHead: 0xf2b8b5,
-  min: 0xf8c471,
-  womp: 0xc7a6e8,
-  mice: 0xcfd6df,
-  cheese: 0xffcf3f,
-  cheeseHole: 0xe2a516,
-  wall: 0x2d3340,
-  wallTop: 0x6b7388,
-  last: 0xffe066,
-  start: 0xb8c4d6,
-  ladder: 0x8b5a2b,
-  snake: 0x2e9e5b,
-};
 
 const STAND_RADIUS = 0.27;
 const STAND_HEIGHT = 0.07;
@@ -77,29 +69,9 @@ function createToken(character: Character): THREE.Group {
   paper.position.y = STAND_HEIGHT - 0.02 + FIGURE_HEIGHT / 2;
   paper.rotation.y = Math.PI / 4;
 
+  for (const part of [stand, rim, paper]) part.castShadow = true;
   token.add(stand, rim, paper);
   return token;
-}
-
-function labelTexture(number: string, tag: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#3a3a3a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `bold ${tag ? 46 : 40}px system-ui, sans-serif`;
-    ctx.fillText(number, 64, tag ? 48 : 64);
-    if (tag) {
-      ctx.font = 'bold 24px system-ui, sans-serif';
-      ctx.fillText(tag, 64, 94);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
 }
 
 /** Ground-plane position of a board position (0 = start pad). */
@@ -131,7 +103,7 @@ function sideways(a: THREE.Vector3, b: THREE.Vector3): THREE.Vector3 {
   return new THREE.Vector3(-d.z, 0, d.x).normalize();
 }
 
-function ladderMesh(a: THREE.Vector3, b: THREE.Vector3): THREE.Group {
+function ladderMesh(a: THREE.Vector3, b: THREE.Vector3, color: number): THREE.Group {
   const group = new THREE.Group();
   const height = Math.min(1.1, 0.35 + a.distanceTo(b) * 0.08);
   const side = sideways(a, b).multiplyScalar(0.13);
@@ -144,7 +116,7 @@ function ladderMesh(a: THREE.Vector3, b: THREE.Vector3): THREE.Group {
     group.add(
       new THREE.Mesh(
         new THREE.TubeGeometry(curve, 40, 0.035, 6),
-        new THREE.MeshLambertMaterial({ color: COLORS.ladder }),
+        new THREE.MeshLambertMaterial({ color }),
       ),
     );
   }
@@ -154,14 +126,14 @@ function ladderMesh(a: THREE.Vector3, b: THREE.Vector3): THREE.Group {
     for (let i = 1; i < rungs; i++) {
       const t = i / rungs;
       group.add(
-        cylinderBetween(arcPoint(a, b, t, height).add(side), arcPoint(a, b, t, height).sub(side), 0.025, COLORS.ladder),
+        cylinderBetween(arcPoint(a, b, t, height).add(side), arcPoint(a, b, t, height).sub(side), 0.025, color),
       );
     }
   }
   return group;
 }
 
-function snakeMesh(head: THREE.Vector3, tail: THREE.Vector3): THREE.Group {
+function snakeMesh(head: THREE.Vector3, tail: THREE.Vector3, color: number): THREE.Group {
   const group = new THREE.Group();
   const height = Math.min(0.9, 0.25 + head.distanceTo(tail) * 0.05);
   const side = sideways(head, tail);
@@ -170,7 +142,7 @@ function snakeMesh(head: THREE.Vector3, tail: THREE.Vector3): THREE.Group {
     const t = i / 40;
     return arcPoint(head, tail, t, height).add(side.clone().multiplyScalar(wave(t)));
   });
-  const material = new THREE.MeshLambertMaterial({ color: COLORS.snake });
+  const material = new THREE.MeshLambertMaterial({ color });
   group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 80, 0.06, 8), material));
   const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), material);
   headMesh.position.copy(points[0] ?? head);
@@ -189,7 +161,13 @@ export class Board {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   private readonly tokens = new Map<Character, THREE.Group>();
-  private readonly tiles = new Map<number, THREE.Mesh>();
+  /** The squares, by number (0 = the start). */
+  private readonly squares = new Map<number, SquareView>();
+  /** Temporary effects (dust, crumbs). */
+  private readonly fx: Props;
+  private readonly hoverListeners = new Set<(square: number | null) => void>();
+  private hovered: number | null = null;
+  private lastFrame = performance.now();
   /** Things to update before every frame (for example the pulsing target marks). */
   private readonly frameHooks = new Set<() => void>();
   /** Where the camera is without a shake. */
@@ -201,29 +179,88 @@ export class Board {
   constructor(
     private readonly container: HTMLElement,
     private readonly map: MapDef,
+    private readonly theme: Theme,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(COLORS.background);
+    this.renderer.setClearColor(theme.scene.background);
     this.renderer.domElement.className = 'board-canvas';
     container.appendChild(this.renderer.domElement);
+    this.fx = new Props(this.scene);
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(4, 10, 6);
-    this.scene.add(sun);
-
-    this.buildTiles();
+    this.setUpLight();
+    const base = theme.base.create(this.extents());
+    if (base) this.scene.add(base);
+    this.buildSquares();
     this.buildWalls();
     this.buildLinks();
+
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('pointermove', (event) => this.hover(this.squareFromPointer(event)));
+    canvas.addEventListener('pointerleave', () => this.hover(null));
 
     this.resizeObserver = new ResizeObserver(() => this.fit());
     this.resizeObserver.observe(container);
     this.fit();
     this.renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      const dt = (now - this.lastFrame) / 1000;
+      this.lastFrame = now;
+      for (const view of this.squares.values()) view.update(dt, now / 1000);
       for (const hook of this.frameHooks) hook();
       this.renderer.render(this.scene, this.camera);
     });
+  }
+
+  /** The lights (and shadows) of the theme. */
+  private setUpLight(): void {
+    const { scene } = this.theme;
+    this.scene.add(new THREE.AmbientLight(scene.ambient.color, scene.ambient.intensity));
+    if (scene.hemisphere) {
+      this.scene.add(new THREE.HemisphereLight(scene.hemisphere.sky, scene.hemisphere.ground, scene.hemisphere.intensity));
+    }
+    const sun = new THREE.DirectionalLight(scene.sun.color, scene.sun.intensity);
+    const extents = this.extents();
+    const center = new THREE.Vector3((extents.minX + extents.maxX) / 2, 0, (extents.minZ + extents.maxZ) / 2);
+    sun.position.set(...scene.sun.position).add(center);
+    sun.target.position.copy(center);
+    this.scene.add(sun, sun.target);
+    if (scene.shadows) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      sun.castShadow = true;
+      const reach = Math.max(extents.maxX - extents.minX, extents.maxZ - extents.minZ) * 0.85 + 2;
+      sun.shadow.camera.left = -reach;
+      sun.shadow.camera.right = reach;
+      sun.shadow.camera.top = reach;
+      sun.shadow.camera.bottom = -reach;
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 60;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.bias = -0.0006;
+      sun.shadow.normalBias = 0.02;
+    }
+  }
+
+  /** The area the squares cover on the ground, the start pad included. */
+  private extents(): BoardExtents {
+    const { columns } = this.map.layout;
+    const rows = rowCount(this.map);
+    return { gridMinX: -0.5, minX: -1.5, maxX: columns - 0.5, minZ: -(rows - 1) - 0.5, maxZ: 0.5 };
+  }
+
+  /** Whether a figure stands on a square. */
+  private isOccupied(square: number): boolean {
+    return CHARACTERS.some((c) => this.positions.get(c) === square);
+  }
+
+  /** The square under the mouse changed: it lifts and glows, and whoever listens is told. */
+  private hover(square: number | null): void {
+    if (square === this.hovered) return;
+    if (this.hovered !== null) this.squares.get(this.hovered)?.setHover(false);
+    this.hovered = square;
+    if (square !== null) this.squares.get(square)?.setHover(true);
+    for (const listener of this.hoverListeners) listener(square);
   }
 
   /** Places one token per character at the given positions. */
@@ -256,6 +293,7 @@ export class Board {
 
     this.positions.delete(character);
     void this.settle(from);
+    this.departureEffect(from, reason);
 
     if (reason === 'dice' || reason === 'min') {
       const step = to > from ? 1 : -1;
@@ -264,12 +302,32 @@ export class Board {
         if (next === to) this.positions.set(character, to);
         const last = next === to;
         await this.glide(token, last ? this.spotAt(character, to) : worldOf(this.map, next), 0.3, character, last ? to : null);
+        this.landed(next, last ? 1 : 0.45);
       }
     } else {
       this.positions.set(character, to);
       // Womp Womp throws the token high; the cannon blasts it back in a quick arc.
       const [height, ms] = reason === 'womp_womp' ? [2.2, SLIDE_MS] : reason === 'cannon' ? [1.8, 520] : [0.8, SLIDE_MS];
       await this.glide(token, this.spotAt(character, to), height, character, to, ms);
+      this.landed(to, 1);
+    }
+  }
+
+  /** A figure lands on (or hops over) a square: the square dips like a pressed key, and a little dust rises. */
+  private landed(square: number, strength: number): void {
+    this.squares.get(square)?.press(strength);
+    if (strength >= 1) {
+      smoke(this.fx, worldOf(this.map, square), 3, 0.16, 0.12, 420, { colors: this.theme.fx.dust, size: 0.4 });
+    }
+  }
+
+  /** What happens on the square a figure is thrown off: a Min Square kicks up dust, a Womp Womp a swirl of smoke. */
+  private departureEffect(square: number, reason: MoveReason): void {
+    const at = worldOf(this.map, square);
+    if (reason === 'min') {
+      smoke(this.fx, at, 6, 0.3, 0.3, 600, { colors: this.theme.fx.dust, size: 0.7 });
+    } else if (reason === 'womp_womp') {
+      smoke(this.fx, at, 9, 0.25, 0.8, 800, { colors: this.theme.fx.womp, size: 0.8 });
     }
   }
 
@@ -365,7 +423,7 @@ export class Board {
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, this.camera);
-    const hit = raycaster.intersectObjects([...this.tiles.values(), ...this.tokens.values()], true)[0];
+    const hit = raycaster.intersectObjects([...[...this.squares.values()].map((v) => v.tile), ...this.tokens.values()], true)[0];
     if (!hit) return null;
     for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
       if (typeof o.userData.square === 'number') return o.userData.square;
@@ -376,15 +434,7 @@ export class Board {
 
   /** Calls `onChange` with the square (0 = the start) under the mouse, or null when it is not over a square. */
   onHover(onChange: (square: number | null) => void): void {
-    const canvas = this.renderer.domElement;
-    let last: number | null | undefined;
-    const report = (square: number | null): void => {
-      if (square === last) return;
-      last = square;
-      onChange(square);
-    };
-    canvas.addEventListener('pointermove', (event) => report(this.squareFromPointer(event)));
-    canvas.addEventListener('pointerleave', () => report(null));
+    this.hoverListeners.add(onChange);
   }
 
   /**
@@ -395,13 +445,18 @@ export class Board {
     const token = this.tokens.get(character);
     if (!token) return;
     const loot = item ? await loadTexture(itemImageUrl(item, 'large')) : null;
+    const spot = token.position.clone();
     await playMouseVisit({
       scene: this.scene,
       token,
-      spot: token.position.clone(),
+      spot,
       headY: token.position.y + STAND_HEIGHT + FIGURE_HEIGHT * token.scale.x + 0.3,
       loot,
-      onGrab,
+      onGrab: () => {
+        onGrab?.();
+        // Cheese crumbs fly where the mouse snatches the item.
+        void debris(this.fx, spot, 700, { colors: this.theme.fx.crumbs, count: 9, power: 0.45, size: 0.55 });
+      },
     });
   }
 
@@ -419,6 +474,7 @@ export class Board {
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
+    for (const view of this.squares.values()) view.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -485,91 +541,32 @@ export class Board {
     );
   }
 
-  private buildTiles(): void {
-    const { map } = this;
-    const ladderStarts = new Set(map.ladders.map((l) => l.from));
-    const snakeHeads = new Map(map.snakes.map((s) => [s.from, s.to]));
-    const ladderEnds = new Map(map.ladders.map((l) => [l.from, l.to]));
-    const special = new Map(map.special.map((s) => [s.square, s.type]));
-
-    const addTile = (position: number, color: number, number: string, tag: string): void => {
-      const center = worldOf(map, position);
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(0.94, TILE_THICKNESS, 0.94), new THREE.MeshLambertMaterial({ color }));
-      tile.position.set(center.x, TILE_TOP - TILE_THICKNESS / 2, center.z);
-      tile.userData.square = position;
-      this.tiles.set(position, tile);
-      this.scene.add(tile);
-
-      const label = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.9, 0.9),
-        new THREE.MeshBasicMaterial({ map: labelTexture(number, tag), transparent: true }),
-      );
-      label.rotation.order = 'YXZ';
-      label.rotation.set(-Math.PI / 2, Math.PI / 4, 0);
-      label.position.set(center.x, TILE_TOP + 0.01, center.z);
-      this.scene.add(label);
-    };
-
-    addTile(0, COLORS.start, 'START', '');
-
-    for (let n = 1; n <= map.squares; n++) {
-      const type = special.get(n);
+  /** One view per square: the start pad and squares 1..squares, dressed by the theme. */
+  private buildSquares(): void {
+    const { map, theme } = this;
+    const geometry = tileGeometry(theme);
+    for (let n = 0; n <= map.squares; n++) {
+      const kind = squareKind(map, n);
+      const ladder = map.ladders.find((l) => l.from === n);
+      const snake = map.snakes.find((s) => s.from === n);
+      const tag = ladder ? `▲ ${ladder.to}` : snake ? `▼ ${snake.to}` : '';
       // Two alternating tile colors: stripes on the zigzag, a checkerboard on the spiral.
       const cell = cellOf(map, n);
       const even =
         map.layout.type === 'spiral' ? (cell.col + cell.row) % 2 === 0 : (Math.floor((n - 1) / map.layout.columns) + n) % 2 === 0;
-      let color = even ? COLORS.tileA : COLORS.tileB;
-      let tag = '';
-      if (n === map.squares) {
-        color = COLORS.last;
-        tag = 'FINISH';
-      } else if (type === 'min') {
-        color = COLORS.min;
-        tag = 'MIN';
-      } else if (type === 'womp_womp') {
-        color = COLORS.womp;
-        tag = 'WOMP';
-      } else if (type === 'mice') {
-        color = COLORS.mice;
-        tag = 'MICE';
-        this.addCheese(n);
-      } else if (ladderStarts.has(n)) {
-        color = COLORS.ladderStart;
-        tag = `▲ ${ladderEnds.get(n)}`;
-      } else if (snakeHeads.has(n)) {
-        color = COLORS.snakeHead;
-        tag = `▼ ${snakeHeads.get(n)}`;
-      }
-      addTile(n, color, String(n), tag);
+      const view = new SquareView({
+        theme,
+        scene: this.scene,
+        geometry,
+        kind,
+        square: n,
+        face: { kind, number: n, tag },
+        even,
+        center: worldOf(map, n),
+        occupied: () => this.isOccupied(n),
+      });
+      this.squares.set(n, view);
     }
-  }
-
-  /** A wedge of cheese in the back corner of a Mice Square. */
-  private addCheese(square: number): void {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(0.36, 0);
-    shape.lineTo(0, 0.19);
-    shape.closePath();
-    const wedge = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: false }),
-      new THREE.MeshLambertMaterial({ color: COLORS.cheese }),
-    );
-    // The long side lies on the tile, the slope faces the camera.
-    wedge.rotation.y = -Math.PI / 4 - Math.PI / 2;
-    const holes = new THREE.MeshLambertMaterial({ color: COLORS.cheeseHole });
-    for (const [x, r] of [
-      [0.09, 0.028],
-      [0.19, 0.02],
-    ] as const) {
-      const hole = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), holes);
-      hole.position.set(x, 0.07 * (1 - x / 0.3) + 0.01, 0.2);
-      wedge.add(hole);
-    }
-    const at = worldOf(this.map, square);
-    // Back (away from the camera) and to the screen-left of the center.
-    wedge.position.set(at.x - 0.05, TILE_TOP, at.z - 0.42);
-    this.scene.add(wedge);
   }
 
   /**
@@ -582,14 +579,15 @@ export class Board {
     const THICKNESS = 0.09;
     const ABOVE_TILES = 0.1;
     const CAP = 0.03;
-    const bottom = TILE_TOP - TILE_THICKNESS;
-    const body = new THREE.MeshLambertMaterial({ color: COLORS.wall });
-    const top = new THREE.MeshLambertMaterial({ color: COLORS.wallTop });
+    const thickness = this.theme.tile.thickness;
+    const bottom = TILE_TOP - thickness;
+    const body = new THREE.MeshLambertMaterial({ color: this.theme.walls.body });
+    const top = new THREE.MeshLambertMaterial({ color: this.theme.walls.cap });
     for (const { inside, other } of wallsOf(this.map)) {
       // On the near side of the start pad the wall is flush with the pad: it hides the side of the pad, but not
       // the figures waiting there (the camera looks from the front).
       const nearPad = inside.col < 0 && other.row < inside.row;
-      const height = TILE_THICKNESS + (nearPad ? 0 : ABOVE_TILES);
+      const height = thickness + (nearPad ? 0 : ABOVE_TILES);
       const a = new THREE.Vector3(inside.col, TILE_TOP, -inside.row);
       const b = new THREE.Vector3(other.col, TILE_TOP, -other.row);
       const middle = a.clone().add(b).multiplyScalar(0.5);
@@ -603,16 +601,26 @@ export class Board {
       wall.position.set(middle.x, bottom + (height - CAP) / 2, middle.z);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(sizeX, CAP, sizeZ), top);
       cap.position.set(middle.x, bottom + height - CAP / 2, middle.z);
+      for (const part of [wall, cap]) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+      }
       this.scene.add(wall, cap);
     }
   }
 
   private buildLinks(): void {
+    const casting = (object: THREE.Object3D): THREE.Object3D => {
+      object.traverse((child) => {
+        child.castShadow = true;
+      });
+      return object;
+    };
     for (const { from, to } of this.map.ladders) {
-      this.scene.add(ladderMesh(worldOf(this.map, from), worldOf(this.map, to)));
+      this.scene.add(casting(ladderMesh(worldOf(this.map, from), worldOf(this.map, to), this.theme.links.ladder)));
     }
     for (const { from, to } of this.map.snakes) {
-      this.scene.add(snakeMesh(worldOf(this.map, from), worldOf(this.map, to)));
+      this.scene.add(casting(snakeMesh(worldOf(this.map, from), worldOf(this.map, to), this.theme.links.snake)));
     }
   }
 
@@ -622,9 +630,9 @@ export class Board {
     const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height);
 
-    const { columns } = this.map.layout;
-    const rows = rowCount(this.map);
-    const center = new THREE.Vector3((columns - 2) / 2, 0, -(rows - 1) / 2);
+    const e = this.extents();
+    const margin = this.theme.base.margin + 0.1;
+    const center = new THREE.Vector3((e.minX + e.maxX) / 2, 0, (e.minZ + e.maxZ) / 2);
     this.camera.position.copy(center).add(new THREE.Vector3(1, 1, 1).multiplyScalar(40));
     this.camera.lookAt(center);
     this.camera.updateMatrixWorld();
@@ -633,9 +641,10 @@ export class Board {
     // Bounding box of the board (including the start pad and the tallest ladders/snakes) in camera space.
     const min = new THREE.Vector2(Infinity, Infinity);
     const max = new THREE.Vector2(-Infinity, -Infinity);
-    for (const x of [-1.6, columns - 0.4]) {
-      for (const y of [0, 1.8]) {
-        for (const z of [-(rows - 1) - 0.6, 0.6]) {
+    const lowest = this.theme.base.margin > 0 ? -0.8 : 0;
+    for (const x of [e.minX - margin, e.maxX + margin]) {
+      for (const y of [lowest, 1.8]) {
+        for (const z of [e.minZ - margin, e.maxZ + margin]) {
           const p = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
           min.min(new THREE.Vector2(p.x, p.y));
           max.max(new THREE.Vector2(p.x, p.y));

@@ -1,9 +1,11 @@
 import { MapValidationError, playersFromSeats, type MapDef } from '../rules/index.js';
 import './style.css';
 import { GameController } from './controller.js';
+import { preloadEmblems } from './faceTexture.js';
 import { preloadFigures } from './figures.js';
 import { getHotkeys, saveHotkeys } from './hotkeys.js';
 import { loadMaps } from './maps.js';
+import { themeFromLocation } from './theme/index.js';
 import {
   fullStashScreen,
   itemPickerScreen,
@@ -42,6 +44,9 @@ let setup: GameSetup = {
   mapId: maps[0]?.id ?? '',
 };
 preloadFigures();
+// The look of the board. It is the wooden theme unless the page address says otherwise (?theme=classic).
+const theme = themeFromLocation(window.location.search);
+void preloadEmblems(theme);
 
 let current: GameController | null = null;
 
@@ -110,7 +115,7 @@ function startGame(): void {
         );
       });
     },
-  });
+  }, undefined, theme);
   current = game;
   void game.run();
 }
