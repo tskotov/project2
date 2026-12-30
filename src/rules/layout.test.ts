@@ -10,6 +10,7 @@ const map: MapDef = {
   ladders: [],
   snakes: [],
   special: [],
+  items: [],
 };
 
 describe('zigzag layout', () => {

@@ -3,7 +3,7 @@ import { MapValidationError, parseMap, playersFromSeats, type MapDef, type Seats
 import './style.css';
 import { GameController } from './controller.js';
 import { preloadFigures } from './figures.js';
-import { fullStashScreen, mapErrorScreen, resultScreen, setupScreen } from './screens.js';
+import { fullStashScreen, itemPickerScreen, mapErrorScreen, resultScreen, setupScreen } from './screens.js';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('Missing #app element');
@@ -53,6 +53,16 @@ function startGame(): void {
       return new Promise((resolve) => {
         overlay.replaceChildren(
           fullStashScreen(character, item, stash, (choice) => {
+            overlay.replaceChildren();
+            resolve(choice);
+          }),
+        );
+      });
+    },
+    chooseDevItem(items) {
+      return new Promise((resolve) => {
+        overlay.replaceChildren(
+          itemPickerScreen(items, (choice) => {
             overlay.replaceChildren();
             resolve(choice);
           }),

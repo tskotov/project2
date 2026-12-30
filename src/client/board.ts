@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CHARACTERS, cellOf, rowCount, type Character, type MapDef, type MoveReason } from '../rules/index.js';
 import { CHARACTER_COLORS } from './characters.js';
+import { playCannonShot } from './cannonFx.js';
 import { FIGURE_HEIGHT, FIGURE_WIDTH, figureTexture } from './figures.js';
+import { disposeTree, tween } from './threeUtils.js';
 
 const TILE_TOP = 0.1;
 const HOP_MS = 220;
@@ -30,33 +32,6 @@ const COLORS = {
   ladder: 0x8b5a2b,
   snake: 0x2e9e5b,
 };
-
-function tween(ms: number, step: (t: number) => void): Promise<void> {
-  return new Promise((resolve) => {
-    const startedAt = performance.now();
-    const frame = (now: number): void => {
-      const t = Math.min(1, (now - startedAt) / ms);
-      step(t);
-      if (t < 1) requestAnimationFrame(frame);
-      else resolve();
-    };
-    requestAnimationFrame(frame);
-  });
-}
-
-/** Frees the GPU memory of every mesh below `root` (geometry, materials and textures). */
-function disposeTree(root: THREE.Object3D): void {
-  root.traverse((object) => {
-    if (object instanceof THREE.Mesh) {
-      object.geometry.dispose();
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of materials) {
-        if ('map' in material && material.map instanceof THREE.Texture) material.map.dispose();
-        material.dispose();
-      }
-    }
-  });
-}
 
 const STAND_RADIUS = 0.27;
 const STAND_HEIGHT = 0.07;
@@ -205,6 +180,11 @@ export class Board {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   private readonly tokens = new Map<Character, THREE.Group>();
+  private readonly tiles = new Map<number, THREE.Mesh>();
+  /** Things to update before every frame (for example the pulsing target marks). */
+  private readonly frameHooks = new Set<() => void>();
+  /** Where the camera is without a shake. */
+  private readonly cameraBase = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
   /** The square each token stands on (a token that is moving has no entry). */
   private readonly positions = new Map<Character, number>();
@@ -230,7 +210,10 @@ export class Board {
     this.resizeObserver = new ResizeObserver(() => this.fit());
     this.resizeObserver.observe(container);
     this.fit();
-    this.renderer.setAnimationLoop(() => this.renderer.render(this.scene, this.camera));
+    this.renderer.setAnimationLoop(() => {
+      for (const hook of this.frameHooks) hook();
+      this.renderer.render(this.scene, this.camera);
+    });
   }
 
   /** Places one token per character at the given positions. */
@@ -244,6 +227,7 @@ export class Board {
     for (const { character, position } of players) this.positions.set(character, position);
     for (const { character, position } of players) {
       const token = createToken(character);
+      token.userData.character = character;
       token.position.copy(this.spotAt(character, position));
       token.scale.setScalar(tokenScale(this.occupants(character, position).length));
       this.tokens.set(character, token);
@@ -273,9 +257,120 @@ export class Board {
       }
     } else {
       this.positions.set(character, to);
-      const height = reason === 'womp_womp' ? 2.2 : 0.8;
-      await this.glide(token, this.spotAt(character, to), height, character, to, SLIDE_MS);
+      // Womp Womp throws the token high; the cannon blasts it back in a quick arc.
+      const [height, ms] = reason === 'womp_womp' ? [2.2, SLIDE_MS] : reason === 'cannon' ? [1.8, 520] : [0.8, SLIDE_MS];
+      await this.glide(token, this.spotAt(character, to), height, character, to, ms);
     }
+  }
+
+  /** Timo's Cannon: the shooter's cannon fires at a square and the ball hits it. Resolves just after the hit. */
+  async fireCannon(shooter: Character, square: number): Promise<void> {
+    const token = this.tokens.get(shooter);
+    if (!token) return;
+    await playCannonShot({
+      scene: this.scene,
+      shooter: token.position.clone(),
+      target: worldOf(this.map, square),
+      shake: (ms, amplitude) => this.shake(ms, amplitude),
+    });
+  }
+
+  /**
+   * Lets the player click one of `squares` (squares and the figures standing on them), which are
+   * marked with a pulsing target. Resolves with the square, or with null when `signal` is aborted.
+   */
+  pickSquare(squares: readonly number[], signal: AbortSignal): Promise<number | null> {
+    return new Promise((resolve) => {
+      const canvas = this.renderer.domElement;
+      const valid = new Set(squares);
+      const markers = new Map<number, THREE.Group>();
+      for (const square of valid) {
+        const marker = new THREE.Group();
+        const fill = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.9, 0.9),
+          new THREE.MeshBasicMaterial({ color: 0xff5a36, transparent: true, opacity: 0.3, depthWrite: false }),
+        );
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.3, 0.4, 40),
+          new THREE.MeshBasicMaterial({ color: 0xff3b1f, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
+        );
+        for (const part of [fill, ring]) {
+          part.rotation.x = -Math.PI / 2;
+          marker.add(part);
+        }
+        const at = worldOf(this.map, square);
+        marker.position.set(at.x, TILE_TOP + 0.03, at.z);
+        marker.userData = { fill, ring };
+        this.scene.add(marker);
+        markers.set(square, marker);
+      }
+
+      let hovered: number | null = null;
+      const raycaster = new THREE.Raycaster();
+      const squareAt = (event: PointerEvent): number | null => {
+        const rect = canvas.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -(((event.clientY - rect.top) / rect.height) * 2 - 1),
+        );
+        raycaster.setFromCamera(ndc, this.camera);
+        const hit = raycaster.intersectObjects([...this.tiles.values(), ...this.tokens.values()], true)[0];
+        if (!hit) return null;
+        for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+          if (typeof o.userData.square === 'number') return o.userData.square;
+          if (typeof o.userData.character === 'string') return this.positions.get(o.userData.character as Character) ?? null;
+        }
+        return null;
+      };
+      const onMove = (event: PointerEvent): void => {
+        const square = squareAt(event);
+        hovered = square !== null && valid.has(square) ? square : null;
+        canvas.style.cursor = hovered === null ? '' : 'pointer';
+      };
+      const onClick = (event: PointerEvent): void => {
+        onMove(event);
+        if (hovered !== null) finish(hovered);
+      };
+      const animate = (): void => {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+        for (const [square, marker] of markers) {
+          const { fill, ring } = marker.userData as { fill: THREE.Mesh; ring: THREE.Mesh };
+          const on = square === hovered;
+          (fill.material as THREE.MeshBasicMaterial).opacity = on ? 0.6 : 0.2 + 0.2 * pulse;
+          ring.scale.setScalar(on ? 1.25 : 0.9 + 0.2 * pulse);
+        }
+      };
+      const finish = (square: number | null): void => {
+        canvas.removeEventListener('pointermove', onMove);
+        canvas.removeEventListener('pointerdown', onClick);
+        signal.removeEventListener('abort', onAbort);
+        this.frameHooks.delete(animate);
+        canvas.style.cursor = '';
+        for (const marker of markers.values()) {
+          this.scene.remove(marker);
+          disposeTree(marker);
+        }
+        resolve(square);
+      };
+      const onAbort = (): void => finish(null);
+
+      canvas.addEventListener('pointermove', onMove);
+      canvas.addEventListener('pointerdown', onClick);
+      this.frameHooks.add(animate);
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort);
+    });
+  }
+
+  /** Shakes the view for `ms`, getting weaker. */
+  private shake(ms: number, amplitude: number): Promise<void> {
+    return tween(ms, (t) => {
+      const a = amplitude * (1 - t) ** 2;
+      this.camera.position.copy(this.cameraBase).add(
+        new THREE.Vector3((Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * 2 * a),
+      );
+      if (t === 1) this.camera.position.copy(this.cameraBase);
+    });
   }
 
   dispose(): void {
@@ -358,6 +453,8 @@ export class Board {
       const center = worldOf(map, position);
       const tile = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.2, 0.94), new THREE.MeshLambertMaterial({ color }));
       tile.position.set(center.x, TILE_TOP - 0.1, center.z);
+      tile.userData.square = position;
+      this.tiles.set(position, tile);
       this.scene.add(tile);
 
       const label = new THREE.Mesh(
@@ -417,6 +514,7 @@ export class Board {
     this.camera.position.copy(center).add(new THREE.Vector3(1, 1, 1).multiplyScalar(40));
     this.camera.lookAt(center);
     this.camera.updateMatrixWorld();
+    this.cameraBase.copy(this.camera.position);
 
     // Bounding box of the board (including the start pad and the tallest ladders/snakes) in camera space.
     const min = new THREE.Vector2(Infinity, Infinity);

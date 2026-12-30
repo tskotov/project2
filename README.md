@@ -59,6 +59,7 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 | Item | Effect |
 |---|---|
 | **Lucky Eight** | The die rolled this turn has **8 sides** (1–8) instead of 6. Use it before rolling. Every player starts with one. |
+| **Timo's Cannon** | Use it before rolling and **pick a square with at least one player on it** (your own square too; the start cannot be picked). A number from **1 to 3** is chosen at random, and **every player on that square** (you too, if you are there) is **pushed back** by that number, but never below the start. Each pushed player **lands like after a normal move**: a snake, ladder or special square under them takes effect (the 10-effect chain limit applies to each one). A player pushed onto a ladder that reaches the last square finishes. A cannonball hits the square with a bang (flash, shock ring, flying debris, smoke, a little shake of the view). You can cancel the choice (Esc or the Cancel button) and the item is not used up. *Named after Timo, the son of the game's author.* |
 | **The Trap** | The player marks a square (only the owner can see the trap) and chooses the trap type: *explode and fly to the start*, *skip one turn*, or *get pushed 10 squares back*. When the trap triggers, the owner gets the item back and can use it again. The player who placed a trap cannot trigger it. |
 | **Send to Start** | Send a player of your choice to the start position. |
 | **Swap** | Swap your position with any player. |
@@ -76,6 +77,7 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 - The items of the player whose turn it is are shown at the top of the screen, in the middle, as 3 flat squares (a bit bigger than a board square). A human player clicks an item to use it.
 - Every player's items are also shown as small icons in the player list, between the name and the position.
 - Hovering the mouse over an item (big or small) shows a pop-up with its name and description.
+- Items that need a target (Timo's Cannon) cannot be used when there is nothing to pick, for example while every player is still on the start.
 - When a human picks up an item with a full stash, a window lets them drop the new item or click one of the held items to replace it.
 ### 6. Winning and rewards
 
@@ -154,7 +156,7 @@ Not needed for the MVP. To be revisited after it.
 - **Several humans:** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. Playing together online is out of scope until the server exists.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
-- **Items:** the 3-slot item stash with the rules above, and one item, **Lucky Eight**, that every player starts with (see *Special items*). The browser dev server has a shortcut (press **I**) that gives the current player another Lucky Eight, to try picking up items and the full-stash window.
+- **Items:** the 3-slot item stash with the rules above, two items, **Lucky Eight** (every player starts with one) and **Timo's Cannon** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
 - **Special squares:** Min Square and 13 Womp Womp only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
@@ -166,7 +168,7 @@ Not needed for the MVP. To be revisited after it.
 
 ### Out of scope
 - Online multiplayer (humans on different devices), accounts, ladder and ranking
-- All other special squares and all other special items (only the starting item, Lucky Eight, exists). There is no way to find items on the board yet, because the Good or Bad square is not built.
+- All other special squares and all other special items (only Lucky Eight and Timo's Cannon exist). There is no way to find items on the board yet, because the Good or Bad square is not built.
 - Other maps, themes, languages, and the story collection
 - Rewards (coins, gems, wins)
 - Sound and music
@@ -223,7 +225,15 @@ special:
   - { square: 13, type: womp_womp }
   - { square: 18, type: min }
   - { square: 33, type: min }
+
+# The items that can be found on this map (the dev "I" button offers these).
+# Leave the list out to allow every item.
+items:
+  - lucky_eight
+  - timos_cannon
 ```
+
+**Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`. What an item *does* is defined in the game rules, not in the map file.
 
 **Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
 
@@ -233,7 +243,8 @@ special:
 - A square has only one role: a ladder start, a snake head, or a special square.
 - Ladders and snakes do not start on square 0 or end beyond the last square.
 - A snake or special square cannot sit on the last square, because reaching it finishes the game (a ladder may end there).
-- Unknown keys and unknown special square types are rejected, which catches typos.
+- An item is not listed twice in `items`.
+- Unknown keys, unknown special square types and unknown item IDs are rejected, which catches typos.
 
 **Design notes for the starting map** (not enforced by the loader):
 - Ladder tops and snake tails never sit on a special square or on the bottom of a ladder / head of a snake, so there are no chained effects.

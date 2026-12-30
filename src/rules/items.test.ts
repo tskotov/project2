@@ -20,6 +20,8 @@ function withStash(state: GameState, items: Stash, who = 0): GameState {
 }
 
 const A: ItemId = 'lucky_eight';
+/** Lucky Eight needs no randomness. */
+const noRng = fixedRng([]);
 
 describe('starting stash', () => {
   it('gives every player one Lucky Eight in the first slot and two free slots', () => {
@@ -39,7 +41,7 @@ describe('starting stash', () => {
 
 describe('using an item', () => {
   it('Lucky Eight: the roll this turn is a D8', () => {
-    const { state, events } = useItem(twoPlayers(), 0);
+    const { state, events } = useItem(twoPlayers(), 0, noRng);
     expect(events).toEqual([{ type: 'item_used', character: 'Lila', item: 'lucky_eight', slot: 0 }]);
     expect(state.turn).toEqual({ itemUsed: true, diceSides: 8 });
 
@@ -56,24 +58,24 @@ describe('using an item', () => {
 
   it('frees the slot and leaves the other items where they are', () => {
     const state = withStash(twoPlayers(), [A, A, A]);
-    const used = useItem(state, 1).state;
+    const used = useItem(state, 1, noRng).state;
     expect(used.players[0]?.items).toEqual([A, null, A]);
     expect(used.players[1]?.items).toEqual(['lucky_eight', null, null]);
   });
 
   it('allows only one item per turn', () => {
     const state = withStash(twoPlayers(), [A, A, null]);
-    const used = useItem(state, 0).state;
+    const used = useItem(state, 0, noRng).state;
     expect(canUseItem(used, 1)).toBe(false);
-    expect(() => useItem(used, 1)).toThrow(/one item can be used per turn/);
+    expect(() => useItem(used, 1, noRng)).toThrow(/one item can be used per turn/);
   });
 
   it('cannot use an empty or missing slot', () => {
     const state = twoPlayers();
     expect(canUseItem(state, 1)).toBe(false);
     expect(canUseItem(state, 7)).toBe(false);
-    expect(() => useItem(state, 1)).toThrow(/no item in slot 2/);
-    expect(() => useItem(state, 7)).toThrow(/no item/);
+    expect(() => useItem(state, 1, noRng)).toThrow(/no item in slot 2/);
+    expect(() => useItem(state, 7, noRng)).toThrow(/no item/);
   });
 
   it('uses the current player\'s items, not another player\'s', () => {
@@ -82,7 +84,7 @@ describe('using an item', () => {
   });
 
   it('the effect lasts one turn only: the next player rolls a D6 and can use an item again', () => {
-    const used = useItem(twoPlayers(), 0).state;
+    const used = useItem(twoPlayers(), 0, noRng).state;
     const after = playTurn(used, fixedRng([8])).state;
     expect(currentPlayer(after).character).toBe('Luna');
     expect(after.turn).toEqual({ itemUsed: false, diceSides: 6 });
@@ -92,13 +94,13 @@ describe('using an item', () => {
 
   it('a D8 roll reaching the last square finishes the game as usual', () => {
     const near = { ...twoPlayers(), players: twoPlayers().players.map((p, i) => (i === 0 ? { ...p, position: 38 } : p)) };
-    const { state } = playTurn(useItem(near, 0).state, fixedRng([8]));
+    const { state } = playTurn(useItem(near, 0, noRng).state, fixedRng([8]));
     expect(state.players[0]?.place).toBe(1);
     expect(state.over).toBe(true);
   });
 
   it('refuses when the game is over', () => {
-    expect(() => useItem({ ...twoPlayers(), over: true }, 0)).toThrow(/over/);
+    expect(() => useItem({ ...twoPlayers(), over: true }, 0, noRng)).toThrow(/over/);
   });
 });
 
@@ -161,7 +163,7 @@ describe('simulation with items', () => {
       ]);
       let turns = 0;
       while (!state.over) {
-        if (canUseItem(state, 0) && rng.int(0, 1) === 1) state = useItem(state, 0).state;
+        if (canUseItem(state, 0) && rng.int(0, 1) === 1) state = useItem(state, 0, noRng).state;
         state = playTurn(state, rng).state;
         expect(++turns).toBeLessThan(5000);
       }

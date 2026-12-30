@@ -1,0 +1,122 @@
+import {
+  MAX_CHAIN_EFFECTS,
+  type GameEvent,
+  type MapDef,
+  type MoveReason,
+  type PlayerState,
+  type SpecialType,
+} from './types.js';
+import type { Rng } from './rng.js';
+
+export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** A game being changed step by step: the players are copies that can be edited, events are appended. */
+export interface Scene {
+  readonly map: MapDef;
+  readonly players: Mutable<PlayerState>[];
+  readonly events: GameEvent[];
+}
+
+type Effect =
+  | { readonly kind: 'ladder'; readonly to: number }
+  | { readonly kind: 'snake'; readonly to: number }
+  | { readonly kind: 'special'; readonly type: SpecialType };
+
+function effectAt(map: MapDef, position: number): Effect | null {
+  const ladder = map.ladders.find((l) => l.from === position);
+  if (ladder) return { kind: 'ladder', to: ladder.to };
+  const snake = map.snakes.find((s) => s.from === position);
+  if (snake) return { kind: 'snake', to: snake.to };
+  const special = map.special.find((s) => s.square === position);
+  if (special) return { kind: 'special', type: special.type };
+  return null;
+}
+
+/**
+ * Applies one effect and says where it moves the player, or null if the effect does not move them.
+ * Special squares that are not part of the MVP have no effect yet.
+ */
+function resolveEffect(
+  effect: Effect,
+  position: number,
+  rng: Rng,
+): { to: number; reason: MoveReason } | null {
+  if (effect.kind === 'ladder') return { to: effect.to, reason: 'ladder' };
+  if (effect.kind === 'snake') return { to: effect.to, reason: 'snake' };
+  switch (effect.type) {
+    case 'min':
+      return { to: Math.max(0, position - rng.int(1, 3)), reason: 'min' };
+    case 'womp_womp':
+      return { to: 0, reason: 'womp_womp' };
+    default:
+      return null;
+  }
+}
+
+function moveTo(scene: Scene, player: Mutable<PlayerState>, to: number, reason: MoveReason): void {
+  scene.events.push({ type: 'move', character: player.character, from: player.position, to, reason });
+  player.position = to;
+}
+
+function finish(scene: Scene, player: Mutable<PlayerState>): void {
+  const place = scene.players.filter((p) => p.place !== null).length + 1;
+  player.place = place;
+  scene.events.push({ type: 'finish', character: player.character, place });
+}
+
+/**
+ * Moves a player to `to` (a dice roll or a push), then resolves the square they land on.
+ * Reaching or passing the last square finishes. Snakes, ladders and special squares can chain,
+ * up to MAX_CHAIN_EFFECTS for this one arrival.
+ */
+export function arrive(scene: Scene, player: Mutable<PlayerState>, to: number, reason: MoveReason, rng: Rng): void {
+  const { map } = scene;
+  if (to >= map.squares) {
+    moveTo(scene, player, map.squares, reason);
+    finish(scene, player);
+    return;
+  }
+  moveTo(scene, player, to, reason);
+
+  let triggered = 0;
+  for (;;) {
+    const effect = effectAt(map, player.position);
+    if (!effect) return;
+    if (triggered >= MAX_CHAIN_EFFECTS) {
+      scene.events.push({ type: 'chain_limit', character: player.character, position: player.position });
+      return;
+    }
+    triggered += 1;
+    const result = resolveEffect(effect, player.position, rng);
+    if (!result || result.to === player.position) return;
+    moveTo(scene, player, result.to, result.reason);
+    if (player.position >= map.squares) {
+      finish(scene, player);
+      return;
+    }
+  }
+}
+
+/**
+ * The game ends when at most one player has not finished (a cannon shot can finish several at
+ * once). The player left takes the last place. Adds the `game_over` event and returns true if the
+ * game is over.
+ */
+export function endIfOver(scene: Scene): boolean {
+  const unfinished = scene.players.filter((p) => p.place === null);
+  if (unfinished.length > 1) return false;
+  const last = unfinished[0];
+  if (last) last.place = scene.players.length;
+  const ranked = [...scene.players].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
+  scene.events.push({ type: 'game_over', ranking: ranked.map((p) => p.character) });
+  return true;
+}
+
+/** Index of the next player (after `from`, in turn order) who has not finished. */
+export function nextUnfinished(players: readonly PlayerState[], from: number): number {
+  let next = from;
+  do {
+    next = (next + 1) % players.length;
+  } while (players[next]?.place !== null);
+  return next;
+}

@@ -1,6 +1,8 @@
 import {
+  ITEMS,
   STASH_SIZE,
   canUseItem,
+  cannonTargets,
   createGame,
   currentPlayer,
   giveItem,
@@ -47,8 +49,12 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
           return `Min Square! ${who(event.character)} moves back ${event.from - event.to}: ${event.from} → ${event.to}.`;
         case 'womp_womp':
           return `Womp Womp! ${who(event.character)} is sent back to the start.`;
+        case 'cannon':
+          return `${who(event.character)} is blasted back ${event.from - event.to}: ${event.from} → ${event.to}.`;
       }
       return null;
+    case 'cannon_fired':
+      return `${who(event.character)} fires ${ITEM_INFO.timos_cannon.name} at square ${event.square}! Everybody there is blasted back ${event.steps}.`;
     case 'chain_limit':
       return `Too many chained effects! ${who(event.character)} stays on square ${event.position} and the turn passes.`;
     case 'finish':
@@ -78,6 +84,8 @@ export interface GameCallbacks {
     item: ItemId,
     stash: Stash,
   ): Promise<'drop' | { readonly replace: number }>;
+  /** Dev shortcut: shows the items of the map; resolves with the picked item, or null if the player closed it. */
+  chooseDevItem(items: readonly ItemId[]): Promise<ItemId | null>;
 }
 
 /** Runs one game: turns, items, AI, animations, and the side panel. */
@@ -88,11 +96,14 @@ export class GameController {
   private state: GameState;
   private stopped = false;
   private readonly soleHuman: Character | null;
-  /** A dialog is open (full stash): the roll is on hold. */
+  /** A dialog is open (full stash, item list) or a target is being picked: the roll is on hold. */
   private busy = false;
+  /** Set while the player picks a square for an item; aborting cancels the pick. */
+  private pickAbort: AbortController | null = null;
+  private readonly targetBanner = document.createElement('div');
 
   constructor(
-    boardContainer: HTMLElement,
+    private readonly boardContainer: HTMLElement,
     hudContainer: HTMLElement,
     map: MapDef,
     players: readonly PlayerSetup[],
@@ -110,7 +121,7 @@ export class GameController {
     hudContainer.replaceChildren(this.hud.root);
     this.refresh();
     this.hud.log(this.welcome(), true);
-    if (import.meta.env.DEV) this.hud.log('Dev shortcut: press I to give the current player an item.');
+    if (import.meta.env.DEV) this.hud.log('Dev shortcut: press I to add an item to the current player.');
   }
 
   /** Plays the game until it is over, or until stop() is called. */
@@ -123,10 +134,15 @@ export class GameController {
           const action = await this.waitForHumanAction(player);
           if (this.stopped) return;
           if (action.kind === 'roll') break;
-          const used = useItem(this.state, action.slot);
-          this.state = used.state;
-          for (const event of used.events) await this.play(event);
+          await this.useItemInSlot(action.slot);
+          if (this.stopped) return;
+        }
+        // An item can end the turn: the game is over, or the player was blasted to the finish.
+        if (this.state.over || currentPlayer(this.state).character !== player.character) {
+          this.hud.clearHint();
           this.refresh();
+          await sleep(AFTER_TURN_MS);
+          continue;
         }
       } else {
         // The AI ignores items for now.
@@ -158,8 +174,10 @@ export class GameController {
   /** Abandons the game (for example when the player starts a new one). */
   stop(): void {
     this.stopped = true;
+    this.pickAbort?.abort();
     this.board.dispose();
     this.itemBar.root.remove();
+    this.targetBanner.remove();
   }
 
   /**
@@ -184,6 +202,64 @@ export class GameController {
     this.refresh();
   }
 
+  /**
+   * The current human uses the item in `slot`. An item that needs a target first lets them pick a
+   * square; they can cancel (Esc or the Cancel button), and then nothing is used.
+   */
+  private async useItemInSlot(slot: number): Promise<void> {
+    const item = currentPlayer(this.state).items[slot];
+    if (!item) return;
+    let square: number | undefined;
+    if (ITEMS[item].targeting === 'occupied_square') {
+      const picked = await this.pickSquare(cannonTargets(this.state));
+      if (picked === null) return;
+      square = picked;
+    }
+    const used = useItem(this.state, slot, this.rng, { square });
+    this.state = used.state;
+    for (const event of used.events) {
+      if (this.stopped) return;
+      await this.play(event);
+    }
+    this.refresh();
+  }
+
+  /** The player clicks one of `squares` on the board. Resolves with the square, or null when cancelled. */
+  private async pickSquare(squares: readonly number[]): Promise<number | null> {
+    const abort = new AbortController();
+    this.pickAbort = abort;
+    this.setBusy(true);
+    this.hud.clearHint();
+
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => abort.abort());
+    this.targetBanner.className = 'target-banner';
+    this.targetBanner.replaceChildren('Pick a square with a player on it (Esc cancels)', cancel);
+    this.boardContainer.append(this.targetBanner);
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') abort.abort();
+    };
+    window.addEventListener('keydown', onKey);
+
+    const square = await this.board.pickSquare(squares, abort.signal);
+
+    window.removeEventListener('keydown', onKey);
+    this.targetBanner.remove();
+    this.pickAbort = null;
+    this.setBusy(false);
+    return square;
+  }
+
+  /** Dev shortcut: pick an item from the map's list and add it to the player's stash. */
+  private async devAddItem(character: Character): Promise<void> {
+    this.setBusy(true);
+    const item = await this.callbacks.chooseDevItem(this.state.map.items);
+    this.setBusy(false);
+    if (item && !this.stopped) await this.giveItemTo(character, item);
+  }
+
   private waitForHumanAction(player: PlayerState): Promise<HumanAction> {
     return new Promise((resolve) => {
       const canUse = [...Array(STASH_SIZE).keys()].some((slot) => canUseItem(this.state, slot));
@@ -195,7 +271,7 @@ export class GameController {
         (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ' Or use an item first.' : '');
 
       const onDevKey = (event: KeyboardEvent): void => {
-        if (event.key.toLowerCase() === 'i' && !this.busy) void this.giveItemTo(player.character, 'lucky_eight');
+        if (event.key.toLowerCase() === 'i' && !this.busy) void this.devAddItem(player.character);
       };
       const done = (action: HumanAction): void => {
         stopRoll();
@@ -245,6 +321,9 @@ export class GameController {
     if (message) {
       const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_');
       this.hud.log(message, highlight);
+    }
+    if (event.type === 'cannon_fired') {
+      await this.board.fireCannon(event.character, event.square);
     }
     if (event.type === 'move') {
       await this.board.moveToken(event.character, event.from, event.to, event.reason);

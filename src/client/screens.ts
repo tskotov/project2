@@ -16,7 +16,7 @@ import {
 } from '../rules/index.js';
 import { cssColor } from './characters.js';
 import { ITEM_INFO, itemImageUrl } from './itemArt.js';
-import { attachItemTooltip } from './itemTooltip.js';
+import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -192,6 +192,50 @@ export function fullStashScreen(
     el('h2', undefined, 'Click an item to replace it with the new one, or drop the new item.'),
     held,
     drop,
+  );
+}
+
+/**
+ * Dev shortcut: lists the items of the map. Click one to add it to the stash of the player whose
+ * turn it is. Esc or "Close" leaves without adding anything.
+ */
+export function itemPickerScreen(items: readonly ItemId[], onPick: (item: ItemId | null) => void): HTMLElement {
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') choose(null);
+  };
+  const choose = (item: ItemId | null): void => {
+    window.removeEventListener('keydown', onKey);
+    onPick(item);
+  };
+  window.addEventListener('keydown', onKey);
+
+  const list = el('div', 'item-choices');
+  for (const item of items) {
+    const info = ITEM_INFO[item];
+    const button = el('button', 'item-choice');
+    button.type = 'button';
+    const img = el('img', 'stash-picture');
+    img.src = itemImageUrl(item, 'large');
+    img.alt = '';
+    img.draggable = false;
+    const text = el('div');
+    text.append(el('strong', undefined, info.name), el('p', undefined, info.description));
+    button.append(img, text);
+    attachItemTooltip(button, () => item);
+    button.addEventListener('click', () => {
+      hideItemTooltip();
+      choose(item);
+    });
+    list.append(button);
+  }
+
+  const close = el('button', undefined, 'Close');
+  close.addEventListener('click', () => choose(null));
+  return panel(
+    el('h1', undefined, 'Add an item'),
+    el('p', 'subtitle', 'Click an item to add it to the stash of the player whose turn it is.'),
+    items.length > 0 ? list : el('p', undefined, 'This map has no items.'),
+    close,
   );
 }
 

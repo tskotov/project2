@@ -17,6 +17,7 @@ function smallMap(parts: Partial<MapDef> = {}): MapDef {
     ladders: [],
     snakes: [],
     special: [],
+    items: [],
     ...parts,
   };
 }

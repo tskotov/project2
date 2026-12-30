@@ -1,6 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { SPECIAL_TYPES, type MapDef } from './types.js';
+import { ITEM_IDS, SPECIAL_TYPES, type MapDef } from './types.js';
 
 /** Thrown when a map file cannot be read or breaks the map rules. Lists every problem found. */
 export class MapValidationError extends Error {
@@ -24,6 +24,7 @@ const mapSchema = z.strictObject({
   ladders: z.array(link).default([]),
   snakes: z.array(link).default([]),
   special: z.array(z.strictObject({ square: int, type: z.enum(SPECIAL_TYPES) })).default([]),
+  items: z.array(z.enum(ITEM_IDS)).default([...ITEM_IDS]),
 });
 
 function formatPath(path: readonly PropertyKey[]): string {
@@ -97,6 +98,12 @@ export function checkMapRules(map: MapDef): string[] {
       issues.push(`Special square "${type}" at ${square}: reaching the last square finishes the game, so nothing can happen there.`);
     }
     addRole(square, `special square "${type}"`);
+  }
+
+  const seenItems = new Set<string>();
+  for (const item of map.items) {
+    if (seenItems.has(item)) issues.push(`Item "${item}" is listed more than once.`);
+    seenItems.add(item);
   }
 
   for (const [square, list] of roles) {

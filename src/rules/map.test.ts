@@ -41,6 +41,7 @@ describe('starter map file', () => {
       { square: 18, type: 'min' },
       { square: 33, type: 'min' },
     ]);
+    expect(map.items).toEqual(['lucky_eight', 'timos_cannon']);
   });
 });
 
@@ -50,6 +51,25 @@ describe('parseMap', () => {
     expect(map.ladders).toEqual([]);
     expect(map.snakes).toEqual([]);
     expect(map.special).toEqual([]);
+  });
+
+  it('offers every item when the map has no item list', () => {
+    expect(parseMap(mapText('')).items).toEqual(['lucky_eight', 'timos_cannon']);
+  });
+
+  it('reads the item list of the map', () => {
+    expect(parseMap(mapText('items: [timos_cannon]\n')).items).toEqual(['timos_cannon']);
+    expect(parseMap(mapText('items: []\n')).items).toEqual([]);
+  });
+
+  it('rejects an unknown item', () => {
+    expect(issuesOf(mapText('items: [lucky_eight, magic_wand]\n')).join('\n')).toMatch(/items\[1\]/);
+  });
+
+  it('rejects an item listed twice', () => {
+    expect(issuesOf(mapText('items: [timos_cannon, timos_cannon]\n'))).toEqual([
+      'Item "timos_cannon" is listed more than once.',
+    ]);
   });
 
   it('rejects text that is not YAML', () => {

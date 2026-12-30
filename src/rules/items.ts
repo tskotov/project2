@@ -1,3 +1,5 @@
+import { arrive, endIfOver, nextUnfinished, type Scene } from './effects.js';
+import type { Rng } from './rng.js';
 import {
   STASH_SIZE,
   type Character,
@@ -16,15 +18,25 @@ import {
  */
 export type ItemTiming = 'before_roll';
 
+/** What the player has to pick when they use the item: nothing, or a square with a player on it. */
+export type ItemTargeting = 'none' | 'occupied_square';
+
 export interface ItemDef {
   readonly id: ItemId;
   readonly timing: ItemTiming;
+  readonly targeting: ItemTargeting;
 }
 
 export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
   /** The die rolled this turn has 8 sides instead of 6. */
-  lucky_eight: { id: 'lucky_eight', timing: 'before_roll' },
+  lucky_eight: { id: 'lucky_eight', timing: 'before_roll', targeting: 'none' },
+  /** Pick a square with a player on it: everybody there is pushed back 1 to 3 squares. */
+  timos_cannon: { id: 'timos_cannon', timing: 'before_roll', targeting: 'occupied_square' },
 };
+
+/** The cannon pushes players back by a random number of squares between these. */
+export const CANNON_MIN_STEPS = 1;
+export const CANNON_MAX_STEPS = 3;
 
 /** Every player starts with these items (first slots). */
 export const STARTING_ITEMS: readonly ItemId[] = ['lucky_eight'];
@@ -57,25 +69,40 @@ function withStash(state: GameState, character: Character, items: Stash): GameSt
   };
 }
 
-/** Whether the current player can use the item in `slot` right now. */
+/**
+ * Whether the current player can use the item in `slot` right now. An item that needs a target
+ * cannot be used when there is nothing to pick (the cannon when nobody is on a square yet).
+ */
 export function canUseItem(state: GameState, slot: number): boolean {
   if (state.over || state.turn.itemUsed) return false;
   const item = state.players[state.current]?.items[slot];
-  return item !== undefined && item !== null;
+  if (item === undefined || item === null) return false;
+  return ITEMS[item].targeting !== 'occupied_square' || cannonTargets(state).length > 0;
 }
 
-function applyItem(item: ItemId, turn: TurnState): TurnState {
-  switch (item) {
-    case 'lucky_eight':
-      return { ...turn, diceSides: 8 };
+/**
+ * The squares Timo's Cannon can hit: squares 1..last with at least one player still playing.
+ * The start (0) cannot be hit, and finished players are out of the game.
+ */
+export function cannonTargets(state: GameState): number[] {
+  const squares = new Set<number>();
+  for (const p of state.players) {
+    if (p.place === null && p.position >= 1 && p.position <= state.map.squares) squares.add(p.position);
   }
+  return [...squares].sort((a, b) => a - b);
 }
 
 /**
  * The current player uses the item in `slot`, before rolling. The slot becomes free (the other
- * items do not move) and only one item can be used per turn.
+ * items do not move) and only one item can be used per turn. An item that needs a target
+ * (`ITEMS[item].targeting`) also needs `target.square`. `rng` is for items with a random result.
  */
-export function useItem(state: GameState, slot: number): ItemResult {
+export function useItem(
+  state: GameState,
+  slot: number,
+  rng: Rng,
+  target: { readonly square?: number } = {},
+): ItemResult {
   if (state.over) throw new Error('The game is over.');
   const player = state.players[state.current];
   if (!player) throw new Error('Invalid game state: no current player');
@@ -84,11 +111,45 @@ export function useItem(state: GameState, slot: number): ItemResult {
   if (!item) throw new Error(`There is no item in slot ${slot + 1}.`);
 
   const items = player.items.map((it, i) => (i === slot ? null : it));
+  const used: GameEvent = { type: 'item_used', character: player.character, item, slot };
   const next = withStash(state, player.character, items);
-  return {
-    state: { ...next, turn: { ...applyItem(item, state.turn), itemUsed: true } },
-    events: [{ type: 'item_used', character: player.character, item, slot }],
-  };
+  const turn: TurnState = { ...state.turn, itemUsed: true };
+
+  switch (item) {
+    case 'lucky_eight':
+      return { state: { ...next, turn: { ...turn, diceSides: 8 } }, events: [used] };
+    case 'timos_cannon': {
+      const square = target.square;
+      if (square === undefined || !cannonTargets(state).includes(square)) {
+        throw new Error('Pick a square with at least one player on it.');
+      }
+      return fireCannon({ ...next, turn }, used, square, rng);
+    }
+  }
+}
+
+/** Timo's Cannon: everybody on `square` is pushed back 1 to 3 squares, then lands (and gets the square's effect). */
+function fireCannon(state: GameState, used: GameEvent, square: number, rng: Rng): ItemResult {
+  const { map } = state;
+  const shooter = state.players[state.current];
+  if (!shooter) throw new Error('Invalid game state: no current player');
+  const scene: Scene = { map, players: state.players.map((p) => ({ ...p })), events: [used] };
+
+  const steps = rng.int(CANNON_MIN_STEPS, CANNON_MAX_STEPS);
+  scene.events.push({ type: 'cannon_fired', character: shooter.character, square, steps });
+
+  // Players on the square at the moment of the shot, in turn order. Never below the start.
+  const hit = scene.players.filter((p) => p.place === null && p.position === square);
+  for (const victim of hit) arrive(scene, victim, Math.max(0, square - steps), 'cannon', rng);
+
+  const over = endIfOver(scene);
+  // If the shooter was pushed to the finish, they have no roll left: the turn passes.
+  const shooterOut = scene.players[state.current]?.place !== null;
+  if (over || !shooterOut) {
+    return { state: { ...state, players: scene.players, over }, events: scene.events };
+  }
+  const current = nextUnfinished(scene.players, state.current);
+  return { state: { ...state, players: scene.players, current, turn: freshTurn() }, events: scene.events };
 }
 
 /**

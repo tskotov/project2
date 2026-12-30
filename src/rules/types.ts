@@ -37,10 +37,12 @@ export interface MapDef {
   readonly ladders: readonly Link[];
   readonly snakes: readonly Link[];
   readonly special: readonly SpecialSquare[];
+  /** The items that can be found on this map (a map file without a list offers every item). */
+  readonly items: readonly ItemId[];
 }
 
 /** IDs of special items (what each one does is defined in `items.ts`). */
-export const ITEM_IDS = ['lucky_eight'] as const;
+export const ITEM_IDS = ['lucky_eight', 'timos_cannon'] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 
 /** A player can hold this many items. A slot is an item or null (free). */
@@ -83,7 +85,7 @@ export interface GameState {
   readonly turn: TurnState;
 }
 
-export type MoveReason = 'dice' | 'ladder' | 'snake' | 'min' | 'womp_womp';
+export type MoveReason = 'dice' | 'ladder' | 'snake' | 'min' | 'womp_womp' | 'cannon';
 
 export type GameEvent =
   | { readonly type: 'roll'; readonly character: Character; readonly value: number; readonly sides: number }
@@ -99,6 +101,8 @@ export type GameEvent =
       readonly slot: number;
       readonly dropped: ItemId;
     }
+  /** Timo's Cannon hit `square`: everybody there is pushed back `steps` squares (see the `move` events that follow). */
+  | { readonly type: 'cannon_fired'; readonly character: Character; readonly square: number; readonly steps: number }
   | {
       readonly type: 'move';
       readonly character: Character;
