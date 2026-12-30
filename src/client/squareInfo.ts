@@ -1,4 +1,4 @@
-import { squareKind, type MapDef, type SquareKind } from '../rules/index.js';
+import { SPECIAL_TYPES, rowCount, squareKind, type MapDef, type SquareKind } from '../rules/index.js';
 
 /** What the player reads about a square. (Texts are English for now; languages come later.) */
 export interface SquareDescription {
@@ -24,8 +24,11 @@ export const SQUARE_INFO: Readonly<Record<SquareKind, (context: Context) => Squa
     text: 'Reach or pass this square to finish the game. You do not need an exact roll.',
   }),
   plain: () => ({ name: 'Plain square', text: 'Nothing special happens here.' }),
-  ladder: ({ to }) => ({ name: 'Ladder', text: `Stop here and climb up to square ${to}.` }),
-  snake: ({ to }) => ({ name: 'Snake', text: `Stop here and the snake carries you down to square ${to}.` }),
+  ladder: ({ to }) => ({ name: 'Ladder', text: `Stop here and climb up${to === null ? '' : ` to square ${to}`}.` }),
+  snake: ({ to }) => ({
+    name: 'Snake',
+    text: `Stop here and the snake carries you down${to === null ? '' : ` to square ${to}`}.`,
+  }),
   min: () => ({ name: 'Min Square', text: 'Stop here and you are moved back 1 to 3 squares, picked at random.' }),
   womp_womp: () => ({ name: 'Womp Womp', text: 'Stop here and you are sent all the way back to the start.' }),
   mice: () => ({
@@ -71,4 +74,47 @@ export function describeSquare(map: MapDef, square: number): SquareDescription {
         ? (map.snakes.find((s) => s.from === square)?.to ?? null)
         : null;
   return SQUARE_INFO[kind]({ to });
+}
+
+/** One kind of square that a map has, and how many of them. */
+export interface MapFeature {
+  readonly kind: SquareKind;
+  readonly name: string;
+  /** What it does (the same text as the hover description, without a target square). */
+  readonly text: string;
+  readonly count: number;
+}
+
+export interface MapSummary {
+  readonly squares: number;
+  /** For example "7 × 7 spiral". */
+  readonly size: string;
+  /** Every kind of square the map has apart from plain squares, the start and the finish. */
+  readonly features: readonly MapFeature[];
+}
+
+/** The order the kinds are listed in: ladders, snakes, then the special squares. */
+const FEATURE_ORDER: readonly SquareKind[] = ['ladder', 'snake', ...SPECIAL_TYPES];
+
+/**
+ * What is on a map, worked out from the map itself (every square is asked what it is), so a new map
+ * or a new kind of square shows up without anyone updating a list.
+ */
+export function summarizeMap(map: MapDef): MapSummary {
+  const counts = new Map<SquareKind, number>();
+  for (let square = 1; square < map.squares; square++) {
+    const kind = squareKind(map, square);
+    if (kind !== 'plain') counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  const features = FEATURE_ORDER.flatMap((kind): MapFeature[] => {
+    const count = counts.get(kind);
+    if (!count) return [];
+    const { name, text } = SQUARE_INFO[kind]({ to: null });
+    return [{ kind, name, text, count }];
+  });
+  return {
+    squares: map.squares,
+    size: `${map.layout.columns} × ${rowCount(map)} ${map.layout.type}`,
+    features,
+  };
 }

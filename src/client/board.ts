@@ -509,7 +509,11 @@ export class Board {
 
     for (let n = 1; n <= map.squares; n++) {
       const type = special.get(n);
-      let color = (Math.floor((n - 1) / map.layout.columns) + n) % 2 === 0 ? COLORS.tileA : COLORS.tileB;
+      // Two alternating tile colors: stripes on the zigzag, a checkerboard on the spiral.
+      const cell = cellOf(map, n);
+      const even =
+        map.layout.type === 'spiral' ? (cell.col + cell.row) % 2 === 0 : (Math.floor((n - 1) / map.layout.columns) + n) % 2 === 0;
+      let color = even ? COLORS.tileA : COLORS.tileB;
       let tag = '';
       if (n === map.squares) {
         color = COLORS.last;

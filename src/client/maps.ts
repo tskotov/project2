@@ -4,13 +4,13 @@ import { MapValidationError, parseMap, type MapDef } from '../rules/index.js';
 const files = import.meta.glob<string>('../../maps/*.yaml', { query: '?raw', import: 'default', eager: true });
 
 /**
- * Reads and checks all the map files, sorted by file name. Throws MapValidationError listing the
+ * Reads and checks all the map files. The maps are sorted by name (so "Map 42" comes before "Spiral"). Throws MapValidationError listing the
  * problems of every bad file (each line starts with the file name).
  */
 export function loadMaps(): MapDef[] {
   const maps: MapDef[] = [];
   const issues: string[] = [];
-  for (const [path, text] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [path, text] of Object.entries(files)) {
     const file = path.split('/').pop() ?? path;
     try {
       maps.push(parseMap(text));
@@ -27,5 +27,5 @@ export function loadMaps(): MapDef[] {
     if (seen.has(map.id)) throw new MapValidationError([`Two maps have the id "${map.id}".`]);
     seen.add(map.id);
   }
-  return maps;
+  return maps.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

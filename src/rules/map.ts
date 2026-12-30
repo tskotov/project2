@@ -20,7 +20,10 @@ const mapSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
   squares: int.min(2),
-  layout: z.strictObject({ type: z.literal('zigzag'), columns: int.min(1) }),
+  layout: z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('zigzag'), columns: int.min(1) }),
+    z.strictObject({ type: z.literal('spiral'), columns: int.min(1) }),
+  ]),
   ladders: z.array(link).default([]),
   snakes: z.array(link).default([]),
   special: z.array(z.strictObject({ square: int, type: z.enum(SPECIAL_TYPES) })).default([]),
@@ -62,6 +65,12 @@ export function parseMap(text: string): MapDef {
 export function checkMapRules(map: MapDef): string[] {
   const issues: string[] = [];
   const last = map.squares;
+
+  if (map.layout.type === 'spiral' && map.squares % map.layout.columns !== 0) {
+    issues.push(
+      `A spiral map must fill its grid: squares (${map.squares}) must be a multiple of columns (${map.layout.columns}).`,
+    );
+  }
   const inBoard = (n: number): boolean => n >= 1 && n <= last;
 
   // Which roles each square has, to catch squares used twice.

@@ -1,0 +1,39 @@
+# A 7 x 7 spiral. The start is just before square 1 (bottom left); the squares wind inwards
+# and the finish (square 49) is right in the middle. There are no snakes and no ladders:
+# the only surprises are the special squares below.
+id: spiral-49
+name: Spiral
+
+# Squares are numbered 1..squares. The start is position 0 and is not a square.
+squares: 49
+
+# A spiral must fill its grid: 49 squares in 7 columns is 7 x 7.
+layout:
+  type: spiral
+  columns: 7
+
+# No ladders and no snakes on this map.
+ladders: []
+snakes: []
+
+# Special squares: 1 Womp Womp (always on square 13), 8 Min Squares and 3 Mice Squares.
+# A Min Square moves a player back 1 to 3 squares, so none of the 3 squares before a Min Square
+# is a special square (a Min Square never pushes a player onto another special square).
+special:
+  - { square: 5,  type: min }
+  - { square: 8,  type: mice }
+  - { square: 12, type: min }
+  - { square: 13, type: womp_womp }
+  - { square: 18, type: min }
+  - { square: 24, type: mice }
+  - { square: 28, type: min }
+  - { square: 33, type: min }
+  - { square: 37, type: min }
+  - { square: 39, type: mice }
+  - { square: 43, type: min }
+  - { square: 47, type: min }
+
+# The items that can be found on this map (the dev "I" button offers these).
+items:
+  - lucky_eight
+  - timos_cannon

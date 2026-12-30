@@ -64,6 +64,23 @@ describe('maps folder', () => {
   });
 });
 
+describe('spiral layout in map files', () => {
+  it('accepts a spiral that fills its grid', () => {
+    const map = parseMap('id: s\nname: S\nsquares: 9\nlayout: { type: spiral, columns: 3 }\n');
+    expect(map.layout).toEqual({ type: 'spiral', columns: 3 });
+  });
+
+  it('rejects a spiral that does not fill its grid', () => {
+    expect(issuesOf('id: s\nname: S\nsquares: 10\nlayout: { type: spiral, columns: 3 }\n')).toEqual([
+      'A spiral map must fill its grid: squares (10) must be a multiple of columns (3).',
+    ]);
+  });
+
+  it('rejects an unknown layout type', () => {
+    expect(issuesOf('id: s\nname: S\nsquares: 9\nlayout: { type: circle, columns: 3 }\n').join('\n')).toMatch(/layout/);
+  });
+});
+
 describe('parseMap', () => {
   it('accepts a map without ladders, snakes or special squares', () => {
     const map = parseMap(mapText(''));

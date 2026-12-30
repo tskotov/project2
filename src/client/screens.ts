@@ -19,6 +19,7 @@ import { cssColor } from './characters.js';
 import { headImageUrl } from './figures.js';
 import { ITEM_INFO, itemImageUrl } from './itemArt.js';
 import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
+import { summarizeMap } from './squareInfo.js';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -126,7 +127,7 @@ export function setupScreen(
   });
 
   const mapChoices = el('div', 'chips');
-  const mapDetails = el('p', 'map-details');
+  const mapDetails = el('div', 'map-details');
 
   const render = (): void => {
     rows.replaceChildren();
@@ -173,10 +174,20 @@ export function setupScreen(
       });
       mapChoices.append(button);
     }
+    mapDetails.replaceChildren();
     const chosen = maps.find((m) => m.id === mapId);
-    mapDetails.textContent = chosen
-      ? `${chosen.squares} squares · ${chosen.ladders.length} ladders · ${chosen.snakes.length} snakes`
-      : '';
+    if (chosen) {
+      const summary = summarizeMap(chosen);
+      mapDetails.append(el('p', undefined, `${summary.squares} squares · ${summary.size}`));
+      const features = el('ul', 'map-features');
+      for (const feature of summary.features) {
+        const item = el('li', 'feature');
+        item.title = feature.text;
+        item.append(feature.name, el('b', undefined, ` ×${feature.count}`));
+        features.append(item);
+      }
+      mapDetails.append(features);
+    }
   };
   render();
 

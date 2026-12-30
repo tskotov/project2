@@ -153,11 +153,11 @@ Not needed for the MVP. To be revisited after it.
 
 ### In scope
 - **Platform:** desktop browser only.
-- **Board:** a single map with 42 squares, loaded from a map file (see *Map file* below).
+- **Board:** two maps, **Map 42** (42 squares, zigzag, with snakes and ladders) and **Spiral** (49 squares, a 7 × 7 spiral), both loaded from map files (see *Map file* and *The maps* below).
 - **Players:** **2 to 6**, any mix of humans and AI, with at least one human (for example 5 humans, or 3 humans + 1 AI, or 1 human + 5 AI).
 - **Game setup (the New Game window):** when the player clicks **Start Game** in the start menu, a pop-up window called **New Game** opens over the menu (Esc, Cancel, or a click outside closes it). It sets:
   - **Players:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Each row shows the **head** of the character (a round portrait with a ring in the character's color) on the left of the name. Characters are cosmetic.
-  - **Map:** which map to play. The list shows every file in the `maps` folder by its `name`. For now there is one map, called **Map 42**. A short line under the list gives the size of the chosen map (squares, ladders, snakes).
+  - **Map:** which map to play. The list shows every file in the `maps` folder by its `name` (sorted by name, so Map 42 comes first), and a new map file appears there by itself. Under the list, a **hint describes the chosen map**: its size and layout (for example "49 squares · 7 × 7 spiral") and a pill for every kind of square it has with the count (for example "Min Square ×8", "Mice Square ×3"). Hovering a pill says what that square does. The hint is **worked out from the map itself** (every square is asked what it is), so any future map, or any future kind of square, is listed automatically and nobody has to keep a list up to date.
   The window remembers the last choice, so "Change players" on the result screen reopens it as it was.
 - **Several humans:** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. Playing together online is out of scope until the server exists.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
@@ -198,7 +198,7 @@ A first version, to be reviewed. Each character keeps the color used for the sta
 The genders and looks are only a proposal: the characters are cosmetic and can be changed freely.
 
 ### Map file
-Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml` and is called **Map 42** (its `name`). Every `.yaml` file in the `maps` folder is offered in the New Game window, sorted by file name, so a new map is just a new file (with its own `id` and `name`).
+Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml` and is called **Map 42** (its `name`). Every `.yaml` file in the `maps` folder is offered in the New Game window, sorted by `name`, so a new map is just a new file (with its own `id` and `name`).
 
 **Format: YAML (recommended).** It allows comments (useful for noting why a snake is where it is), is easy to read and edit, and is validated when the game loads, with clear error messages. JSON would also work with exactly the same structure, but has no comments.
 
@@ -213,7 +213,7 @@ squares: 42
 # Board drawing: a zigzag grid. Rows are derived (42 / 7 = 6 rows).
 layout:
   type: zigzag        # row 1 runs left to right, row 2 right to left, ...
-  columns: 7
+  columns: 7          # (the other layout is `spiral`, see below)
 
 # A ladder moves the player up, a snake moves the player down.
 ladders:
@@ -242,6 +242,12 @@ items:
   - timos_cannon
 ```
 
+**Layouts** (`layout.type`):
+- `zigzag`: row 1 runs left to right, row 2 right to left, and so on. Rows = squares ÷ columns (rounded up).
+- `spiral`: the squares start in the bottom left corner, run along the bottom row, up the right side, along the top, down the left side, and then wind inwards ring by ring. With a square grid of odd size, the last square (the finish) is right in the middle. The squares must **fill the grid**: `squares` must be a multiple of `columns` (49 squares in 7 columns is 7 × 7).
+
+In both layouts the start is just before square 1, outside the grid.
+
 **Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`. What an item *does* is defined in the game rules, not in the map file.
 
 **Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
@@ -252,10 +258,20 @@ items:
 - A square has only one role: a ladder start, a snake head, or a special square.
 - Ladders and snakes do not start on square 0 or end beyond the last square.
 - A snake or special square cannot sit on the last square, because reaching it finishes the game (a ladder may end there).
+- A spiral fills its grid (`squares` is a multiple of `columns`).
 - An item is not listed twice in `items`.
 - Unknown keys, unknown special square types and unknown item IDs are rejected, which catches typos.
 
-**Design notes for the starting map** (not enforced by the loader):
+### The maps
+
+| Map | File | Squares | What is on it |
+|---|---|---|---|
+| **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares |
+| **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7 | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39). The finish (49) is in the middle. |
+
+**Design notes for the Spiral:** no Min Square has a special square in the 3 squares before it, so a Min Square never pushes a player onto another special square (the Mice Squares are 8, 24 and 39, the Womp Womp is 13). A test checks this and also that the map has exactly the squares listed above.
+
+**Design notes for Map 42** (not enforced by the loader):
 - Ladder tops and snake tails never sit on a special square or on the bottom of a ladder / head of a snake, so there are no chained effects.
 - The 1–3 squares before each Min Square (15–17 and 30–32) contain no ladder bottoms or snake heads. The exception is **square 30, a Mice Square**: when the Min Square on 33 moves a player back 3, they land on 30 and the mouse visits them (a chained effect).
 

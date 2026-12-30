@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SPECIAL_TYPES, parseMap } from '../rules/index.js';
-import { SQUARE_INFO, describeSquare } from './squareInfo.js';
+import { SQUARE_INFO, describeSquare, summarizeMap } from './squareInfo.js';
 
-const map = parseMap(readFileSync(new URL('../../maps/starter-42.yaml', import.meta.url), 'utf8'));
+const read = (file: string): string => readFileSync(new URL(`../../maps/${file}`, import.meta.url), 'utf8');
+const map = parseMap(read('starter-42.yaml'));
+const spiral = parseMap(read('spiral-49.yaml'));
 
 describe('square descriptions', () => {
   it('exist for every kind of square, including every special square type', () => {
     expect(Object.keys(SQUARE_INFO).sort()).toEqual(['start', 'finish', 'plain', 'ladder', 'snake', ...SPECIAL_TYPES].sort());
     for (const describe of Object.values(SQUARE_INFO)) {
       const { name, text } = describe({ to: 7 });
+      expect(describe({ to: null }).text, name).not.toMatch(/null|undefined/);
       expect(name.length).toBeGreaterThan(0);
       expect(text.length).toBeGreaterThan(10);
       expect(text).not.toMatch(/null|undefined/);
@@ -34,6 +37,40 @@ describe('square descriptions', () => {
       const { name, text } = describeSquare(map, square);
       expect(name).toBe('Mice Square');
       expect(text).toContain('steals one of your items');
+    }
+  });
+});
+
+describe('map summary (the hint in the New Game window)', () => {
+  const counts = (m: typeof map): Record<string, number> =>
+    Object.fromEntries(summarizeMap(m).features.map((f) => [f.name, f.count]));
+
+  it('lists everything on Map 42, including the Mice Squares', () => {
+    const summary = summarizeMap(map);
+    expect(summary.squares).toBe(42);
+    expect(summary.size).toBe('7 × 6 zigzag');
+    expect(counts(map)).toEqual({ Ladder: 3, Snake: 4, 'Min Square': 2, 'Womp Womp': 1, 'Mice Square': 2 });
+  });
+
+  it('lists everything on the Spiral', () => {
+    const summary = summarizeMap(spiral);
+    expect(summary.squares).toBe(49);
+    expect(summary.size).toBe('7 × 7 spiral');
+    expect(counts(spiral)).toEqual({ 'Min Square': 8, 'Womp Womp': 1, 'Mice Square': 3 });
+  });
+
+  it('is worked out from the map, so it accounts for every ladder, snake and special square', () => {
+    // Any map: the numbers in the hint add up to what the map file contains.
+    for (const m of [map, spiral]) {
+      const total = summarizeMap(m).features.reduce((sum, f) => sum + f.count, 0);
+      expect(total).toBe(m.ladders.length + m.snakes.length + m.special.length);
+    }
+  });
+
+  it('describes each kind in the hint with text that has no target square', () => {
+    for (const feature of summarizeMap(map).features) {
+      expect(feature.text).not.toMatch(/null|undefined/);
+      expect(feature.text.length).toBeGreaterThan(10);
     }
   });
 });

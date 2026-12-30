@@ -29,12 +29,22 @@ export interface SpecialSquare {
   readonly type: SpecialType;
 }
 
+/**
+ * How the squares are drawn on the grid.
+ * - zigzag: row 0 runs left to right, row 1 right to left, and so on.
+ * - spiral: starts in a corner and winds inwards, so the last square (the finish) is in the middle.
+ *   The squares must fill the whole grid (`squares` is a multiple of `columns`).
+ */
+export type MapLayout =
+  | { readonly type: 'zigzag'; readonly columns: number }
+  | { readonly type: 'spiral'; readonly columns: number };
+
 export interface MapDef {
   readonly id: string;
   readonly name: string;
   /** Squares are numbered 1..squares. The start is position 0 and is not a square. */
   readonly squares: number;
-  readonly layout: { readonly type: 'zigzag'; readonly columns: number };
+  readonly layout: MapLayout;
   readonly ladders: readonly Link[];
   readonly snakes: readonly Link[];
   readonly special: readonly SpecialSquare[];
