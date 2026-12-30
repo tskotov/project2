@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHARACTERS, cellOf, rowCount, type Character, type ItemId, type MapDef, type MoveReason } from '../rules/index.js';
+import { CHARACTERS, cellOf, rowCount, wallsOf, type Character, type ItemId, type MapDef, type MoveReason } from '../rules/index.js';
 import { CHARACTER_COLORS } from './characters.js';
 import { playCannonShot } from './cannonFx.js';
 import { itemImageUrl } from './itemArt.js';
@@ -8,6 +8,8 @@ import { FIGURE_HEIGHT, FIGURE_WIDTH, figureTexture } from './figures.js';
 import { disposeTree, tween } from './threeUtils.js';
 
 const TILE_TOP = 0.1;
+/** How thick a tile (a flat box) is: from TILE_TOP down. */
+const TILE_THICKNESS = 0.2;
 const HOP_MS = 220;
 const SLIDE_MS = 650;
 const SETTLE_MS = 200;
@@ -32,6 +34,8 @@ const COLORS = {
   mice: 0xcfd6df,
   cheese: 0xffcf3f,
   cheeseHole: 0xe2a516,
+  wall: 0x2d3340,
+  wallTop: 0x6b7388,
   last: 0xffe066,
   start: 0xb8c4d6,
   ladder: 0x8b5a2b,
@@ -210,6 +214,7 @@ export class Board {
     this.scene.add(sun);
 
     this.buildTiles();
+    this.buildWalls();
     this.buildLinks();
 
     this.resizeObserver = new ResizeObserver(() => this.fit());
@@ -489,8 +494,8 @@ export class Board {
 
     const addTile = (position: number, color: number, number: string, tag: string): void => {
       const center = worldOf(map, position);
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.2, 0.94), new THREE.MeshLambertMaterial({ color }));
-      tile.position.set(center.x, TILE_TOP - 0.1, center.z);
+      const tile = new THREE.Mesh(new THREE.BoxGeometry(0.94, TILE_THICKNESS, 0.94), new THREE.MeshLambertMaterial({ color }));
+      tile.position.set(center.x, TILE_TOP - TILE_THICKNESS / 2, center.z);
       tile.userData.square = position;
       this.tiles.set(position, tile);
       this.scene.add(tile);
@@ -565,6 +570,41 @@ export class Board {
     // Back (away from the camera) and to the screen-left of the center.
     wedge.position.set(at.x - 0.05, TILE_TOP, at.z - 0.42);
     this.scene.add(wedge);
+  }
+
+  /**
+   * The walls of a spiral map: low dark walls with a lighter top, on the edges the path never
+   * crosses, so the path reads as a winding corridor. They stand only a little above the squares
+   * (so figures behind them stay visible) but go down to the bottom of the tiles, so the sides of
+   * the squares along a wall are not seen under it.
+   */
+  private buildWalls(): void {
+    const THICKNESS = 0.09;
+    const ABOVE_TILES = 0.1;
+    const CAP = 0.03;
+    const bottom = TILE_TOP - TILE_THICKNESS;
+    const body = new THREE.MeshLambertMaterial({ color: COLORS.wall });
+    const top = new THREE.MeshLambertMaterial({ color: COLORS.wallTop });
+    for (const { inside, other } of wallsOf(this.map)) {
+      // On the near side of the start pad the wall is flush with the pad: it hides the side of the pad, but not
+      // the figures waiting there (the camera looks from the front).
+      const nearPad = inside.col < 0 && other.row < inside.row;
+      const height = TILE_THICKNESS + (nearPad ? 0 : ABOVE_TILES);
+      const a = new THREE.Vector3(inside.col, TILE_TOP, -inside.row);
+      const b = new THREE.Vector3(other.col, TILE_TOP, -other.row);
+      const middle = a.clone().add(b).multiplyScalar(0.5);
+      // The wall lies along the shared edge: along z when the cells are side by side, along x when stacked.
+      // It is a bit longer than the edge, so neighbouring walls meet in the corners.
+      const alongZ = inside.col !== other.col;
+      const length = 1 + THICKNESS;
+      const sizeX = alongZ ? THICKNESS : length;
+      const sizeZ = alongZ ? length : THICKNESS;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(sizeX, height - CAP, sizeZ), body);
+      wall.position.set(middle.x, bottom + (height - CAP) / 2, middle.z);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(sizeX, CAP, sizeZ), top);
+      cap.position.set(middle.x, bottom + height - CAP / 2, middle.z);
+      this.scene.add(wall, cap);
+    }
   }
 
   private buildLinks(): void {

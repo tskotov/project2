@@ -248,6 +248,8 @@ items:
 
 In both layouts the start is just before square 1, outside the grid.
 
+**Walls (spiral only):** so that the path really looks like a spiral, the board draws low dark **walls** with a lighter top (they stand only a little above the squares, and go down to the bottom of the tiles so the sides of the squares along a wall are hidden). A wall stands on every edge between two neighbouring squares that are *not* next to each other along the path (so the path never crosses a wall), and there is a wall all around the board. The start is a **gate**: the wall is open where the start meets square 1. The walls are worked out from the layout (`wallsOf`), so any future spiral map gets them automatically. Walls are only decoration: they change no rule, and a zigzag map has none.
+
 **Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`. What an item *does* is defined in the game rules, not in the map file.
 
 **Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
@@ -267,7 +269,7 @@ In both layouts the start is just before square 1, outside the grid.
 | Map | File | Squares | What is on it |
 |---|---|---|---|
 | **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares |
-| **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7 | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39). The finish (49) is in the middle. |
+| **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7, with walls | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39). The finish (49) is in the middle. |
 
 **Design notes for the Spiral:** no Min Square has a special square in the 3 squares before it, so a Min Square never pushes a player onto another special square (the Mice Squares are 8, 24 and 39, the Womp Womp is 13). A test checks this and also that the map has exactly the squares listed above.
 

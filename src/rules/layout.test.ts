@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellOf, rowCount, spiralCells } from './layout.js';
+import { cellOf, rowCount, spiralCells, wallsOf, type Wall } from './layout.js';
 import type { MapDef } from './types.js';
 
 const map: MapDef = {
@@ -87,5 +87,74 @@ describe('spiral layout', () => {
 
   it('rejects asking for a square that is not on the spiral', () => {
     expect(() => cellOf(spiral, 50)).toThrow(/not on the spiral/);
+  });
+});
+
+describe('walls of a spiral', () => {
+  const spiral = (size: number): MapDef => ({ ...map, squares: size * size, layout: { type: 'spiral', columns: size } });
+  const key = (w: Wall): string => `${w.inside.col},${w.inside.row}|${w.other.col},${w.other.row}`;
+  const inGrid = (c: { col: number; row: number }, size: number): boolean =>
+    c.col >= 0 && c.row >= 0 && c.col < size && c.row < size;
+
+  it('has no walls on a zigzag map', () => {
+    expect(wallsOf(map)).toEqual([]);
+  });
+
+  it('puts a wall between neighbouring squares that are not next to each other on the path (3 x 3)', () => {
+    // The path: (0,0) (1,0) (2,0) (2,1) (2,2) (1,2) (0,2) (0,1) (1,1).
+    const inner = wallsOf(spiral(3))
+      .filter((w) => inGrid(w.other, 3) && inGrid(w.inside, 3))
+      .map(key)
+      .sort();
+    expect(inner).toEqual(['0,0|0,1', '1,0|1,1', '1,1|1,2', '1,1|2,1'].sort());
+  });
+
+  it('never puts a wall between two squares that are next to each other on the path', () => {
+    const map7 = spiral(7);
+    const next = new Set<string>();
+    for (let square = 1; square < map7.squares; square++) {
+      const a = cellOf(map7, square);
+      const b = cellOf(map7, square + 1);
+      next.add(`${a.col},${a.row}|${b.col},${b.row}`);
+      next.add(`${b.col},${b.row}|${a.col},${a.row}`);
+    }
+    for (const w of wallsOf(map7)) {
+      expect(next.has(`${w.inside.col},${w.inside.row}|${w.other.col},${w.other.row}`), key(w)).toBe(false);
+    }
+  });
+
+  it('has every wall once, and each is on the edge of two neighbouring cells', () => {
+    const walls = wallsOf(spiral(7));
+    expect(new Set(walls.map(key)).size).toBe(walls.length);
+    for (const w of walls) {
+      expect(Math.abs(w.inside.col - w.other.col) + Math.abs(w.inside.row - w.other.row)).toBe(1);
+    }
+  });
+
+  it('closes the board all around, except the gate at the start', () => {
+    const walls = wallsOf(spiral(7)).map(key);
+    // The first square's left side is where the start pad is: open.
+    expect(walls).not.toContain('0,0|-1,0');
+    // Every other edge of the board has a wall.
+    expect(walls).toContain('0,0|0,-1');
+    expect(walls).toContain('0,3|-1,3');
+    expect(walls).toContain('6,6|6,7');
+    expect(walls).toContain('6,2|7,2');
+    // The start pad has a wall along both of its long sides.
+    expect(walls).toContain('-1,0|-1,1');
+    expect(walls).toContain('-1,0|-1,-1');
+  });
+
+  it('closes the finish in the middle: all four sides are walls or lead to the previous square only', () => {
+    const map7 = spiral(7);
+    const walls = wallsOf(map7).map(key);
+    // The finish (49) is at (3,3) and is entered from square 48 at (2,3)... the other three sides are walls.
+    const around = [
+      ['3,3|4,3', true],
+      ['3,3|3,4', true],
+      ['3,2|3,3', true],
+      ['2,3|3,3', false],
+    ] as const;
+    for (const [edge, wall] of around) expect(walls.includes(edge), edge).toBe(wall);
   });
 });
