@@ -152,7 +152,10 @@ Not needed for the MVP. To be revisited after it.
 - **Platform:** desktop browser only.
 - **Board:** a single map with 42 squares, loaded from a map file (see *Map file* below).
 - **Players:** **2 to 6**, any mix of humans and AI, with at least one human (for example 5 humans, or 3 humans + 1 AI, or 1 human + 5 AI).
-- **Game setup:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Characters are cosmetic.
+- **Game setup (the New Game window):** when the player clicks **Start Game** in the start menu, a pop-up window called **New Game** opens over the menu (Esc, Cancel, or a click outside closes it). It sets:
+  - **Players:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Each row shows the **head** of the character (a round portrait with a ring in the character's color) on the left of the name. Characters are cosmetic.
+  - **Map:** which map to play. The list shows every file in the `maps` folder by its `name`. For now there is one map, called **Map 42**. A short line under the list gives the size of the chosen map (squares, ladders, snakes).
+  The window remembers the last choice, so "Change players" on the result screen reopens it as it was.
 - **Several humans:** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. Playing together online is out of scope until the server exists.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
@@ -164,7 +167,7 @@ Not needed for the MVP. To be revisited after it.
 - **Graphics:** simple placeholders for the board (flat-colored squares) and the dice. No real 3D models or effects.
 - **Figures:** each player's figure is a flat round stand (wider than tall, in the character's color) with a paper cut-out of the character standing in it, like the cardboard figures of a board game. The six characters are drawn as anime-style teenagers (see *Character designs* below). The art is drawn in code (SVG) and is a first version that can be replaced by hand-made art later.
 - **Figures on a square:** a single figure stands exactly in the center of its square. When several figures share a square, they are spread out equally around the center, and the others make room when one arrives or leaves.
-- **Screens:** start menu → game setup → game → result screen (winner, "play again"). The start menu shows Start Game, Character, Story Collection and Settings. Only **Start Game** works (it opens the game setup); the other three are shown greyed out with "Coming soon". The game setup has a "Back to menu" button and the result screen a "Main menu" button.
+- **Screens:** start menu → New Game window → game → result screen (winner, "play again", "change players", "main menu"). The start menu shows Start Game, Character, Story Collection and Settings. Only **Start Game** works (it opens the New Game window); the other three are shown greyed out with "Coming soon".
 
 ### Out of scope
 - Online multiplayer (humans on different devices), accounts, ladder and ranking
@@ -191,14 +194,14 @@ A first version, to be reviewed. Each character keeps the color used for the sta
 The genders and looks are only a proposal: the characters are cosmetic and can be changed freely.
 
 ### Map file
-Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml`.
+Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml` and is called **Map 42** (its `name`). Every `.yaml` file in the `maps` folder is offered in the New Game window, sorted by file name, so a new map is just a new file (with its own `id` and `name`).
 
 **Format: YAML (recommended).** It allows comments (useful for noting why a snake is where it is), is easy to read and edit, and is validated when the game loads, with clear error messages. JSON would also work with exactly the same structure, but has no comments.
 
 ```yaml
 # maps/starter-42.yaml
 id: starter-42
-name: Starter Map
+name: Map 42
 
 # Squares are numbered 1..squares. The start is position 0 and is not a square.
 squares: 42
@@ -263,14 +266,14 @@ Later, the same file can also hold per-map settings (for example the background 
 
 ### Done criteria
 The MVP is finished when:
-1. The game opens in a desktop browser with a start menu (Start Game works, the other entries are disabled). Start Game opens a setup screen where each character slot can be set to Human, AI, or Empty (2–6 players, at least one Human), with a Random button for the characters.
+1. The game opens in a desktop browser with a start menu (Start Game works, the other entries are disabled). Start Game opens the New Game window where each character slot can be set to Human, AI, or Empty (2–6 players, at least one Human), with a Random button for the characters.
 2. All players start at position 0 and take turns in character order.
 3. Each human, on their own turn (also when several humans share the screen), clicks the dice, sees the D6 result, and the token moves that many squares.
 4. AI players play their turns automatically.
 5. Ladders and snakes move the token correctly, as defined in the map file.
 6. Min Square moves the token back 1–3 squares (random), and 13 Womp Womp sends it to the start.
 7. The game ends when only one player is left who has not finished, shows the final ranking, and offers "play again".
-8. The map is loaded from `maps/starter-42.yaml`, and an invalid map gives a clear error.
+8. The maps are loaded from the `maps` folder (one map, Map 42, to choose from), and an invalid map gives a clear error.
 9. Automated tests cover movement, finishing and ranking, ladders, snakes, both special squares, the chain limit, turn order, and map validation, using fixed dice rolls.
 
 ### Questions for the MVP

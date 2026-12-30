@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHARACTERS, type Character } from '../rules/index.js';
-import { FIGURE_VIEWBOX, figureSvg } from './figureArt.js';
+import { FIGURE_VIEWBOX, HEAD_VIEW, figureSvg } from './figureArt.js';
 
 /** Size of a figure in the 3D world (a board square is 1 x 1). */
 export const FIGURE_HEIGHT = 1.4;
@@ -54,4 +54,16 @@ export function figureTexture(character: Character): THREE.CanvasTexture {
   texture.anisotropy = 4;
   if (!entry.loaded) entry.waiting.push(texture);
   return texture;
+}
+
+const heads = new Map<Character, string>();
+
+/** The head of a character as an image address (for <img src>), for portraits. */
+export function headImageUrl(character: Character): string {
+  let url = heads.get(character);
+  if (!url) {
+    url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(figureSvg(character, HEAD_VIEW))}`;
+    heads.set(character, url);
+  }
+  return url;
 }

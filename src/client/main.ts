@@ -1,9 +1,17 @@
-import starterMapText from '../../maps/starter-42.yaml?raw';
-import { MapValidationError, parseMap, playersFromSeats, type MapDef, type Seats } from '../rules/index.js';
+import { MapValidationError, playersFromSeats, type MapDef } from '../rules/index.js';
 import './style.css';
 import { GameController } from './controller.js';
 import { preloadFigures } from './figures.js';
-import { fullStashScreen, itemPickerScreen, mapErrorScreen, menuScreen, resultScreen, setupScreen } from './screens.js';
+import { loadMaps } from './maps.js';
+import {
+  fullStashScreen,
+  itemPickerScreen,
+  mapErrorScreen,
+  menuScreen,
+  resultScreen,
+  setupScreen,
+  type GameSetup,
+} from './screens.js';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('Missing #app element');
@@ -16,16 +24,20 @@ const overlay = document.createElement('div');
 overlay.className = 'overlay';
 app.append(boardContainer, hudContainer, overlay);
 
-let map: MapDef;
+let maps: MapDef[];
 try {
-  map = parseMap(starterMapText);
+  maps = loadMaps();
 } catch (error) {
   const issues = error instanceof MapValidationError ? error.issues : [String(error)];
   overlay.replaceChildren(mapErrorScreen(issues));
   throw error;
 }
 
-let seats: Seats = { Lila: 'human', Luna: 'ai', May: 'empty', Jake: 'empty', Alex: 'empty', Zoro: 'empty' };
+/** What the player picked in the New Game window last time (it is the starting point next time). */
+let setup: GameSetup = {
+  seats: { Lila: 'human', Luna: 'ai', May: 'empty', Jake: 'empty', Alex: 'empty', Zoro: 'empty' },
+  mapId: maps[0]?.id ?? '',
+};
 preloadFigures();
 
 let current: GameController | null = null;
@@ -37,15 +49,18 @@ function showMenu(): void {
   overlay.replaceChildren(menuScreen(showSetup));
 }
 
+/** The New Game window, a pop-up over the start menu. */
 function showSetup(): void {
   current?.stop();
   current = null;
   hudContainer.replaceChildren();
   overlay.replaceChildren(
+    menuScreen(showSetup),
     setupScreen(
-      seats,
+      setup,
+      maps,
       (picked) => {
-        seats = picked;
+        setup = picked;
         startGame();
       },
       showMenu,
@@ -56,7 +71,9 @@ function showSetup(): void {
 function startGame(): void {
   current?.stop();
   overlay.replaceChildren();
-  const game = new GameController(boardContainer, hudContainer, map, playersFromSeats(seats), {
+  const map = maps.find((m) => m.id === setup.mapId) ?? maps[0];
+  if (!map) return;
+  const game = new GameController(boardContainer, hudContainer, map, playersFromSeats(setup.seats), {
     onGameOver(ranking) {
       overlay.replaceChildren(resultScreen(ranking, startGame, showSetup, showMenu));
     },

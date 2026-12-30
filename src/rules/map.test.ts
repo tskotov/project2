@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MapValidationError, parseMap } from './map.js';
 
@@ -23,6 +23,7 @@ describe('starter map file', () => {
   it('loads and matches the README', () => {
     const map = parseMap(starterText);
     expect(map.id).toBe('starter-42');
+    expect(map.name).toBe('Map 42');
     expect(map.squares).toBe(42);
     expect(map.layout).toEqual({ type: 'zigzag', columns: 7 });
     expect(map.ladders).toEqual([
@@ -42,6 +43,22 @@ describe('starter map file', () => {
       { square: 33, type: 'min' },
     ]);
     expect(map.items).toEqual(['lucky_eight', 'timos_cannon']);
+  });
+});
+
+describe('maps folder', () => {
+  // The game lists every file in maps/ in the New Game window.
+  const dir = new URL('../../maps/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.yaml'));
+
+  it('has at least one map', () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
+
+  it('only has valid maps, with different ids and names', () => {
+    const maps = files.map((f) => parseMap(readFileSync(new URL(f, dir), 'utf8')));
+    expect(new Set(maps.map((m) => m.id)).size).toBe(maps.length);
+    expect(new Set(maps.map((m) => m.name)).size).toBe(maps.length);
   });
 });
 

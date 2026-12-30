@@ -588,3 +588,30 @@ button.primary,
   width: 100%;
   margin-top: 8px;
 }
+
+/* ---- New Game window (a pop-up over the start menu) ---- */
+
+.screen.modal {
+  background: rgba(37, 48, 63, 0.35);
+}
+
+.screen.modal .screen-box {
+  max-height: 94vh;
+  overflow-y: auto;
+}
+
+.head {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 3px solid var(--line);
+  border-radius: 50%;
+  background: #fbf3df;
+  object-fit: cover;
+}
+
+.map-details {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}

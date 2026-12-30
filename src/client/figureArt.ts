@@ -454,12 +454,25 @@ const PAPER_EDGE = '#cbb98f';
  * The complete picture of a character: the drawing, cut out of a sheet of paper that follows
  * the outline of the figure (like the cardboard figures of a board game). Transparent outside.
  */
-export function figureSvg(character: Character): string {
+/** The part of the drawing to show (in drawing units). */
+export interface FigureView {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const FULL_VIEW: FigureView = { x: 0, y: 0, ...FIGURE_VIEWBOX };
+
+/** Just the head and hair, for the round portraits next to a character's name. */
+export const HEAD_VIEW: FigureView = { x: 30, y: 22, width: 140, height: 140 };
+
+export function figureSvg(character: Character, view: FigureView = FULL_VIEW): string {
   const look = LOOKS[character]();
-  const { width, height } = FIGURE_VIEWBOX;
+  const { width } = FIGURE_VIEWBOX;
   const drawing = look.back + look.bottom + look.top + head(look.face) + look.hair + look.extra;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view.x} ${view.y} ${view.width} ${view.height}" width="${view.width}" height="${view.height}">` +
     `<defs>` +
     `<filter id="paper" x="-25%" y="-10%" width="150%" height="125%" color-interpolation-filters="sRGB">` +
     `<feMorphology in="SourceAlpha" operator="dilate" radius="10" result="grow"/>` +

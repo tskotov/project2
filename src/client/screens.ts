@@ -9,12 +9,14 @@ import {
   shuffleSeats,
   type Character,
   type ItemId,
+  type MapDef,
   type PlayerSetup,
   type Stash,
   type Seat,
   type Seats,
 } from '../rules/index.js';
 import { cssColor } from './characters.js';
+import { headImageUrl } from './figures.js';
 import { ITEM_INFO, itemImageUrl } from './itemArt.js';
 import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
 
@@ -71,23 +73,50 @@ export function menuScreen(onStart: () => void): HTMLElement {
 const SEAT_LABELS: Record<Seat, string> = { human: 'Human', ai: 'AI', empty: 'Empty' };
 const SEAT_ORDER: readonly Seat[] = ['human', 'ai', 'empty'];
 
+/** What the player chooses in the New Game window. */
+export interface GameSetup {
+  readonly seats: Seats;
+  readonly mapId: string;
+}
+
 /**
- * Game setup, like in Heroes of Might and Magic III: each of the six characters is set to
- * Human, AI or Empty. Several humans share the screen and take turns (hot-seat).
+ * The New Game window, a pop-up over the start menu. Players: each of the six characters is set
+ * to Human, AI or Empty, like the game setup in Heroes of Might and Magic III (several humans
+ * share the screen and take turns). Map: which map to play. Esc, Cancel, or a click outside the
+ * window closes it.
  */
-export function setupScreen(initial: Seats, onStart: (seats: Seats) => void, onBack: () => void): HTMLElement {
-  let seats: Seats = initial;
+export function setupScreen(
+  initial: GameSetup,
+  maps: readonly MapDef[],
+  onStart: (setup: GameSetup) => void,
+  onCancel: () => void,
+): HTMLElement {
+  let seats: Seats = initial.seats;
+  let mapId = maps.some((m) => m.id === initial.mapId) ? initial.mapId : (maps[0]?.id ?? '');
+
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') cancel();
+  };
+  const close = (): void => window.removeEventListener('keydown', onKey);
+  const cancel = (): void => {
+    close();
+    onCancel();
+  };
+  window.addEventListener('keydown', onKey);
 
   const rows = el('ul', 'seats');
   const summary = el('p', 'seat-summary');
   const problems = el('p', 'seat-problems');
   const start = el('button', 'primary', 'Start game');
   start.addEventListener('click', () => {
-    if (seatProblems(seats).length === 0) onStart(seats);
+    if (seatProblems(seats).length === 0 && mapId) {
+      close();
+      onStart({ seats, mapId });
+    }
   });
-  const back = el('button', 'back', 'Back to menu');
+  const back = el('button', 'back', 'Cancel');
   back.type = 'button';
-  back.addEventListener('click', onBack);
+  back.addEventListener('click', cancel);
   const random = el('button', undefined, 'Random');
   random.type = 'button';
   random.title = 'Give the same seats to random characters';
@@ -96,12 +125,18 @@ export function setupScreen(initial: Seats, onStart: (seats: Seats) => void, onB
     render();
   });
 
+  const mapChoices = el('div', 'chips');
+  const mapDetails = el('p', 'map-details');
+
   const render = (): void => {
     rows.replaceChildren();
     for (const character of CHARACTERS) {
       const row = el('li', 'seat');
-      const dot = el('span', 'dot');
-      dot.style.background = cssColor(character);
+      const head = el('img', 'head');
+      head.src = headImageUrl(character);
+      head.alt = '';
+      head.draggable = false;
+      head.style.borderColor = cssColor(character);
       const name = el('span', 'seat-name', character);
       const choices = el('div', 'segmented');
       for (const seat of SEAT_ORDER) {
@@ -115,7 +150,7 @@ export function setupScreen(initial: Seats, onStart: (seats: Seats) => void, onB
         });
         choices.append(button);
       }
-      row.append(dot, name, choices);
+      row.append(head, name, choices);
       rows.append(row);
     }
 
@@ -124,23 +159,49 @@ export function setupScreen(initial: Seats, onStart: (seats: Seats) => void, onB
     summary.textContent = `${humans + ais} players: ${humans} human, ${ais} AI`;
     const found = seatProblems(seats);
     problems.textContent = found.join(' ');
-    start.disabled = found.length > 0;
+    start.disabled = found.length > 0 || !mapId;
+
+    mapChoices.replaceChildren();
+    for (const map of maps) {
+      const button = el('button', 'chip', map.name);
+      button.type = 'button';
+      button.classList.toggle('selected', map.id === mapId);
+      button.setAttribute('aria-pressed', String(map.id === mapId));
+      button.addEventListener('click', () => {
+        mapId = map.id;
+        render();
+      });
+      mapChoices.append(button);
+    }
+    const chosen = maps.find((m) => m.id === mapId);
+    mapDetails.textContent = chosen
+      ? `${chosen.squares} squares · ${chosen.ladders.length} ladders · ${chosen.snakes.length} snakes`
+      : '';
   };
   render();
 
   const heading = el('div', 'seats-heading');
   heading.append(el('h2', undefined, 'Players'), random);
 
-  return panel(
-    el('h1', undefined, 'Snakes & Ladders'),
-    el('p', 'subtitle', `Set each character to Human or AI (${MIN_PLAYERS} to ${MAX_PLAYERS} players). Humans share this screen and take turns.`),
+  const screen = panel(
+    el('h1', undefined, 'New Game'),
+    el('p', 'subtitle', `Choose who plays (${MIN_PLAYERS} to ${MAX_PLAYERS} players) and on which map. Humans share this screen and take turns.`),
     heading,
     rows,
     summary,
     problems,
+    el('h2', undefined, 'Map'),
+    mapChoices,
+    mapDetails,
     start,
     back,
   );
+  screen.classList.add('modal');
+  // A click on the dimmed area outside the window closes it.
+  screen.addEventListener('click', (event) => {
+    if (event.target === screen) cancel();
+  });
+  return screen;
 }
 
 export function resultScreen(
@@ -282,8 +343,8 @@ export function mapErrorScreen(issues: readonly string[]): HTMLElement {
   const list = el('ul', 'issues');
   for (const issue of issues) list.append(el('li', undefined, issue));
   return panel(
-    el('h1', undefined, 'The map file is invalid'),
-    el('p', undefined, 'Fix maps/starter-42.yaml and reload the page:'),
+    el('h1', undefined, 'A map file is invalid'),
+    el('p', undefined, 'Fix the file in the maps folder and reload the page:'),
     list,
   );
 }

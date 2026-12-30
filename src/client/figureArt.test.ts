@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../rules/index.js';
-import { figureSvg } from './figureArt.js';
+import { HEAD_VIEW, figureSvg } from './figureArt.js';
 
 /** Names of all attributes in a tag, e.g. `<path d="" fill="">` gives ["d", "fill"]. */
 function attributeNames(tag: string): string[] {
@@ -9,9 +9,13 @@ function attributeNames(tag: string): string[] {
 
 describe('figureSvg', () => {
   // The SVG is loaded as an <img>, where the browser is strict: one XML error and the figure is blank.
-  for (const character of CHARACTERS) {
-    describe(character, () => {
-      const svg = figureSvg(character);
+  const views = [
+    ['figure', undefined],
+    ['head', HEAD_VIEW],
+  ] as const;
+  for (const [what, view] of views) for (const character of CHARACTERS) {
+    describe(`${character} (${what})`, () => {
+      const svg = figureSvg(character, view);
 
       it('has no attribute twice on the same tag', () => {
         for (const tag of svg.match(/<[a-zA-Z][^>]*>/g) ?? []) {
@@ -32,4 +36,9 @@ describe('figureSvg', () => {
       });
     });
   }
+
+  it('shows the whole figure by default and only the head with HEAD_VIEW', () => {
+    expect(figureSvg('Lila')).toContain('viewBox="0 0 200 400"');
+    expect(figureSvg('Lila', HEAD_VIEW)).toContain(`viewBox="${HEAD_VIEW.x} ${HEAD_VIEW.y} ${HEAD_VIEW.width} ${HEAD_VIEW.height}"`);
+  });
 });

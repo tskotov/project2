@@ -1,7 +1,7 @@
 # The MVP map. Edit freely: the game validates this file when it loads
 # and refuses to start with a clear message if something is wrong.
 id: starter-42
-name: Starter Map
+name: Map 42
 
 # Squares are numbered 1..squares. The start is position 0 and is not a square.
 squares: 42
