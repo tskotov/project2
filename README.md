@@ -109,6 +109,24 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 
 ### 9. Game menus
 - **Start menu:** Start Game, Character, Story Collection, Settings. It is the first screen when the game opens.
+- **Settings menu** (opened from the start menu; Esc or "Back" goes back): **Hotkeys** works. Sound, Music, Language and Theme are listed greyed out with "Coming soon".
+- **Hotkeys menu** (Settings → Hotkeys): shows every hotkey and lets the player change them. Click a key, then press the new key (Esc stops choosing). The changes count only once they are saved.
+
+  | Action | Default key | Can be changed |
+  |---|---|---|
+  | Roll the dice | Space | yes |
+  | Use the item in slot 1 / 2 / 3 | 1 / 2 / 3 | yes |
+  | Roll the dice (as well) | Enter | no (locked) |
+  | Close a window or cancel a choice | Esc | no (locked) |
+
+  Rules for choosing a key: one key can do only one thing (choosing a key that is already used shows a message and changes nothing), and Esc, Enter and Tab are kept for the game. Letters are not case sensitive. Keys pressed together with Ctrl, Cmd or Alt are never hotkeys, so browser shortcuts keep working.
+
+  There are three buttons at the bottom, in this order: **Back**, **Cancel**, **Save**.
+  - **Back** goes back to Settings. With no changes it goes straight back. With unsaved changes it asks: *Save*, *Discard changes* (and go back), or *Keep editing*.
+  - **Cancel** is grey unless there are unsaved changes. Clicking it throws the changes away (visible immediately) and it becomes grey again.
+  - **Save** is grey unless there are unsaved changes. Clicking it saves them and it becomes grey again, but the player stays in the menu ("Saved." is shown).
+  Saved hotkeys are kept in the browser (they stay after the page is reloaded); there is no account or server yet.
+- **Item hotkeys:** during a human's turn, pressing an item's key does the same as clicking that item (including choosing a square for Timo's Cannon). It only works when the item can be used right now. The key of each slot is shown in the corner of the slot, and follows the Hotkeys menu.
 - **Settings:**
   - Sound volume (+/−)
   - Music (on/off)
@@ -171,7 +189,8 @@ Not needed for the MVP. To be revisited after it.
 - **Graphics:** simple placeholders for the board (flat-colored squares) and the dice. No real 3D models or effects.
 - **Figures:** each player's figure is a flat round stand (wider than tall, in the character's color) with a paper cut-out of the character standing in it, like the cardboard figures of a board game. The six characters are drawn as anime-style teenagers (see *Character designs* below). The art is drawn in code (SVG) and is a first version that can be replaced by hand-made art later.
 - **Figures on a square:** a single figure stands exactly in the center of its square. When several figures share a square, they are spread out equally around the center, and the others make room when one arrives or leaves.
-- **Screens:** start menu → New Game window → game → result screen (winner, "play again", "change players", "main menu"). The start menu shows Start Game, Character, Story Collection and Settings. Only **Start Game** works (it opens the New Game window); the other three are shown greyed out with "Coming soon".
+- **Hotkeys:** Space rolls, 1 / 2 / 3 use the items, and all of them can be changed in Settings → Hotkeys (see *Game menus*).
+- **Screens:** start menu (→ Settings → Hotkeys) → New Game window → game → result screen (winner, "play again", "change players", "main menu"). The start menu shows Start Game, Character, Story Collection and Settings. **Start Game** (opens the New Game window) and **Settings** (Hotkeys only) work; Character and Story Collection are shown greyed out with "Coming soon".
 
 ### Out of scope
 - Online multiplayer (humans on different devices), accounts, ladder and ranking

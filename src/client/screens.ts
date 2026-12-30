@@ -17,6 +17,17 @@ import {
 } from '../rules/index.js';
 import { cssColor } from './characters.js';
 import { headImageUrl } from './figures.js';
+import {
+  FIXED_HOTKEYS,
+  HOTKEY_ACTIONS,
+  isModifierKey,
+  keyLabel,
+  normalizeKey,
+  reservedReason,
+  sameHotkeys,
+  type HotkeyAction,
+  type Hotkeys,
+} from './hotkeys.js';
 import { ITEM_INFO, itemImageUrl } from './itemArt.js';
 import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
 import { summarizeMap } from './squareInfo.js';
@@ -40,27 +51,21 @@ function panel(...children: HTMLElement[]): HTMLElement {
   return screen;
 }
 
-/** One entry of the start menu. Only Start Game works for now; the others are shown but disabled. */
+/** One entry of a menu. An entry without an action is shown but disabled ("Coming soon"). */
 interface MenuEntry {
   readonly label: string;
-  readonly enabled: boolean;
+  readonly action?: () => void;
 }
 
-const MENU_ENTRIES: readonly MenuEntry[] = [
-  { label: 'Start Game', enabled: true },
-  { label: 'Character', enabled: false },
-  { label: 'Story Collection', enabled: false },
-  { label: 'Settings', enabled: false },
-];
-
-/** The start menu, the first thing the player sees. Start Game opens the game setup. */
-export function menuScreen(onStart: () => void): HTMLElement {
+/** A column of big buttons, like the start menu and the Settings menu. */
+function menuList(entries: readonly MenuEntry[]): HTMLElement {
   const list = el('div', 'menu');
-  for (const entry of MENU_ENTRIES) {
-    const button = el('button', entry.enabled ? 'primary' : undefined, entry.label);
+  for (const entry of entries) {
+    const button = el('button', entry.action ? 'primary' : undefined, entry.label);
     button.type = 'button';
-    if (entry.enabled) {
-      button.addEventListener('click', onStart);
+    const { action } = entry;
+    if (action) {
+      button.addEventListener('click', action);
     } else {
       button.disabled = true;
       button.title = 'Coming soon';
@@ -68,7 +73,219 @@ export function menuScreen(onStart: () => void): HTMLElement {
     }
     list.append(button);
   }
-  return panel(el('h1', 'menu-title', 'Snakes & Ladders'), list);
+  return list;
+}
+
+/** The start menu, the first thing the player sees. Start Game opens the game setup. */
+export function menuScreen(onStart: () => void, onSettings: () => void): HTMLElement {
+  return panel(
+    el('h1', 'menu-title', 'Snakes & Ladders'),
+    menuList([
+      { label: 'Start Game', action: onStart },
+      { label: 'Character' },
+      { label: 'Story Collection' },
+      { label: 'Settings', action: onSettings },
+    ]),
+  );
+}
+
+/** The Settings menu. Only Hotkeys works for now. Esc goes back. */
+export function settingsScreen(onHotkeys: () => void, onBack: () => void): HTMLElement {
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') back();
+  };
+  const leave = (): void => window.removeEventListener('keydown', onKey);
+  const back = (): void => {
+    leave();
+    onBack();
+  };
+  window.addEventListener('keydown', onKey);
+
+  const backButton = el('button', 'back', 'Back');
+  backButton.type = 'button';
+  backButton.addEventListener('click', back);
+  return panel(
+    el('h1', 'menu-title', 'Settings'),
+    menuList([
+      {
+        label: 'Hotkeys',
+        action: () => {
+          leave();
+          onHotkeys();
+        },
+      },
+      { label: 'Sound' },
+      { label: 'Music' },
+      { label: 'Language' },
+      { label: 'Theme' },
+    ]),
+    backButton,
+  );
+}
+
+/**
+ * The Hotkeys menu: every hotkey, and a way to change each one (click it, then press the new key).
+ * - Back goes to Settings. With unsaved changes it first asks: save, discard, or keep editing.
+ * - Cancel throws away the unsaved changes (grey when there are none).
+ * - Save keeps the changes and stays in the menu (grey when there is nothing to save).
+ * Esc stops choosing a key, or else does what Back does.
+ */
+export function hotkeysScreen(
+  initial: Hotkeys,
+  onSave: (hotkeys: Hotkeys) => boolean,
+  onBack: () => void,
+): HTMLElement {
+  let saved: Hotkeys = initial;
+  let draft: Hotkeys = initial;
+  /** The action that is waiting for a key press, if any. */
+  let choosing: HotkeyAction | null = null;
+  let message: { text: string; good: boolean } | null = null;
+
+  const rows = el('ul', 'hotkeys');
+  const note = el('p', 'hotkey-message');
+  const back = el('button', undefined, 'Back');
+  const cancel = el('button', undefined, 'Cancel');
+  const save = el('button', 'primary', 'Save');
+  for (const button of [back, cancel, save]) button.type = 'button';
+
+  const dirty = (): boolean => !sameHotkeys(draft, saved);
+
+  const render = (): void => {
+    rows.replaceChildren();
+    for (const { id, label } of HOTKEY_ACTIONS) {
+      const row = el('li', 'hotkey');
+      const key = el('button', 'key', choosing === id ? 'Press a key…' : keyLabel(draft[id]));
+      key.type = 'button';
+      key.classList.toggle('choosing', choosing === id);
+      key.classList.toggle('changed', draft[id] !== saved[id]);
+      key.setAttribute('aria-label', `${label}: ${keyLabel(draft[id])}. Click to change.`);
+      key.addEventListener('click', () => {
+        choosing = choosing === id ? null : id;
+        message = null;
+        render();
+      });
+      row.append(el('span', 'hotkey-label', label), key);
+      rows.append(row);
+    }
+    for (const fixed of FIXED_HOTKEYS) {
+      const row = el('li', 'hotkey fixed');
+      const key = el('span', 'key locked', keyLabel(fixed.key));
+      key.title = 'This key cannot be changed';
+      row.append(el('span', 'hotkey-label', fixed.label), key);
+      rows.append(row);
+    }
+    cancel.disabled = !dirty();
+    save.disabled = !dirty();
+    note.textContent = message?.text ?? '';
+    note.classList.toggle('good', message?.good === true);
+  };
+
+  const finish = (): void => {
+    window.removeEventListener('keydown', onKey, true);
+    onBack();
+  };
+
+  const doSave = (): void => {
+    const stored = onSave(draft);
+    saved = draft;
+    message = stored
+      ? { text: 'Saved.', good: true }
+      : { text: 'Saved for this session only: the browser does not allow saving.', good: false };
+    render();
+  };
+  const doCancel = (): void => {
+    draft = saved;
+    choosing = null;
+    message = null;
+    render();
+  };
+
+  const screen = panel(
+    el('h1', undefined, 'Hotkeys'),
+    el('p', 'subtitle', 'Click a key, then press the new key. The changes count once you save them.'),
+    rows,
+    note,
+    (() => {
+      const buttons = el('div', 'buttons hotkey-buttons');
+      buttons.append(back, cancel, save);
+      return buttons;
+    })(),
+  );
+
+  /** Back: asks first when there are unsaved changes. */
+  const askBack = (): void => {
+    if (!dirty()) {
+      finish();
+      return;
+    }
+    const dialog = el('div', 'screen modal');
+    const box = el('div', 'screen-box confirm');
+    const keep = el('button', undefined, 'Keep editing');
+    const discard = el('button', undefined, 'Discard changes');
+    const saveFirst = el('button', 'primary', 'Save');
+    for (const button of [keep, discard, saveFirst]) button.type = 'button';
+    keep.addEventListener('click', () => dialog.remove());
+    discard.addEventListener('click', () => {
+      doCancel();
+      finish();
+    });
+    saveFirst.addEventListener('click', () => {
+      doSave();
+      finish();
+    });
+    const buttons = el('div', 'buttons');
+    buttons.append(keep, discard, saveFirst);
+    box.append(
+      el('h1', undefined, 'Unsaved changes'),
+      el('p', undefined, 'Do you want to save your hotkey changes before going back to Settings?'),
+      buttons,
+    );
+    dialog.append(box);
+    screen.append(dialog);
+    saveFirst.focus();
+  };
+
+  back.addEventListener('click', askBack);
+  cancel.addEventListener('click', doCancel);
+  save.addEventListener('click', doSave);
+
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (choosing) {
+        choosing = null;
+        message = null;
+        render();
+      } else if (!screen.querySelector('.confirm')) {
+        askBack();
+      } else {
+        screen.querySelector('.screen.modal')?.remove();
+      }
+      return;
+    }
+    if (!choosing) return;
+    // A key is being chosen: this key press is the answer, and nothing else may react to it.
+    event.preventDefault();
+    event.stopPropagation();
+    if (isModifierKey(event.key) || event.repeat) return;
+    const key = normalizeKey(event.key);
+    const reason = reservedReason(key);
+    const other = HOTKEY_ACTIONS.find((a) => a.id !== choosing && draft[a.id] === key);
+    if (reason) {
+      message = { text: `${keyLabel(key)} cannot be used. ${reason}`, good: false };
+    } else if (other) {
+      message = { text: `${keyLabel(key)} is already used for "${other.label}". Pick another key, or change that one first.`, good: false };
+    } else {
+      draft = { ...draft, [choosing]: key };
+      choosing = null;
+      message = null;
+    }
+    render();
+  };
+  window.addEventListener('keydown', onKey, true);
+  render();
+  return screen;
 }
 
 const SEAT_LABELS: Record<Seat, string> = { human: 'Human', ai: 'AI', empty: 'Empty' };

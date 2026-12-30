@@ -23,6 +23,7 @@ import {
 import { Board } from './board.js';
 import { Hud } from './hud.js';
 import { ITEM_INFO } from './itemArt.js';
+import { actionForKey, getHotkeys, itemSlotOf, keyLabel } from './hotkeys.js';
 import { ItemBar } from './itemBar.js';
 import { describeSquare } from './squareInfo.js';
 import { SquareTip } from './squareTip.js';
@@ -277,25 +278,41 @@ export class GameController {
     return new Promise((resolve) => {
       const canUse = [...Array(STASH_SIZE).keys()].some((slot) => canUseItem(this.state, slot));
       const { diceSides } = this.state.turn;
+      const hotkeys = getHotkeys();
+      const rollKey = keyLabel(hotkeys.roll);
+      const itemKeys = [hotkeys.item1, hotkeys.item2, hotkeys.item3].map(keyLabel).join(', ');
       const hint =
         (player.character === this.soleHuman
-          ? 'Your turn! Click the dice or press Space.'
-          : `${player.character}, it's your turn! Click the dice or press Space.`) +
-        (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ' Or use an item first.' : '');
+          ? `Your turn! Click the dice or press ${rollKey}.`
+          : `${player.character}, it's your turn! Click the dice or press ${rollKey}.`) +
+        (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ` Or use an item first (keys ${itemKeys}).` : '');
 
       const onDevKey = (event: KeyboardEvent): void => {
-        if (event.key.toLowerCase() === 'i' && !this.busy) void this.devAddItem(player.character);
+        // The dev shortcut gives way to a hotkey that has been set to I.
+        if (event.key.toLowerCase() === 'i' && !this.busy && !actionForKey(getHotkeys(), 'i')) {
+          void this.devAddItem(player.character);
+        }
+      };
+      // The item hotkeys (1, 2, 3 by default) do the same as clicking the item.
+      const onItemKey = (event: KeyboardEvent): void => {
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+        const slot = itemSlotOf(actionForKey(getHotkeys(), event.key));
+        if (slot === null || this.busy || !canUseItem(this.state, slot)) return;
+        event.preventDefault();
+        done({ kind: 'item', slot });
       };
       const done = (action: HumanAction): void => {
         stopRoll();
         stopUse();
         window.removeEventListener('keydown', onDevKey);
+        window.removeEventListener('keydown', onItemKey);
         resolve(action);
       };
       const stopRoll = this.hud.enableRoll(hint, () => done({ kind: 'roll' }));
       const stopUse = this.itemBar.enableUse((slot) => {
         if (!this.busy && canUseItem(this.state, slot)) done({ kind: 'item', slot });
       });
+      window.addEventListener('keydown', onItemKey);
       if (import.meta.env.DEV) window.addEventListener('keydown', onDevKey);
     });
   }
@@ -315,7 +332,14 @@ export class GameController {
     if (current?.kind === 'human') {
       for (let slot = 0; slot < STASH_SIZE; slot++) if (canUseItem(state, slot)) usable.add(slot);
     }
+    this.itemBar.setKeyLabels(this.keyLabels());
     this.itemBar.show(current, usable);
+  }
+
+  /** The hotkeys of the three item slots, for the corner of each slot. */
+  private keyLabels(): string[] {
+    const { item1, item2, item3 } = getHotkeys();
+    return [item1, item2, item3].map(keyLabel);
   }
 
   private welcome(): string {

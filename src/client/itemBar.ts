@@ -14,6 +14,7 @@ export class ItemBar {
   private player: PlayerState | null = null;
   private usable: ReadonlySet<number> = new Set();
   private onUse: ((slot: number) => void) | null = null;
+  private readonly keyBadges: HTMLElement[] = [];
 
   constructor() {
     this.root.className = 'item-bar';
@@ -24,9 +25,11 @@ export class ItemBar {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'item-slot';
+      // The hotkey of the slot, in the corner (it follows the Hotkeys menu, see `setKeyLabels`).
       const number = document.createElement('span');
       number.className = 'slot-number';
       number.textContent = String(slot + 1);
+      this.keyBadges.push(number);
       button.append(number);
       button.addEventListener('click', () => {
         if (this.usable.has(slot)) this.onUse?.(slot);
@@ -36,6 +39,13 @@ export class ItemBar {
       row.append(button);
     }
     this.root.append(this.caption, row);
+  }
+
+  /** Shows the hotkeys of the three slots (for example "1", "2", "Q") in the corner of each slot. */
+  setKeyLabels(labels: readonly string[]): void {
+    this.keyBadges.forEach((badge, slot) => {
+      badge.textContent = labels[slot] ?? String(slot + 1);
+    });
   }
 
   /** Shows the player's items. `usable` lists the slots that can be clicked right now. */

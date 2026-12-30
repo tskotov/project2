@@ -2,14 +2,17 @@ import { MapValidationError, playersFromSeats, type MapDef } from '../rules/inde
 import './style.css';
 import { GameController } from './controller.js';
 import { preloadFigures } from './figures.js';
+import { getHotkeys, saveHotkeys } from './hotkeys.js';
 import { loadMaps } from './maps.js';
 import {
   fullStashScreen,
   itemPickerScreen,
   mapErrorScreen,
+  hotkeysScreen,
   menuScreen,
   resultScreen,
   setupScreen,
+  settingsScreen,
   type GameSetup,
 } from './screens.js';
 
@@ -46,7 +49,17 @@ function showMenu(): void {
   current?.stop();
   current = null;
   hudContainer.replaceChildren();
-  overlay.replaceChildren(menuScreen(showSetup));
+  overlay.replaceChildren(menuScreen(showSetup, showSettings));
+}
+
+/** The Settings menu (opened from the start menu). */
+function showSettings(): void {
+  overlay.replaceChildren(settingsScreen(showHotkeys, showMenu));
+}
+
+/** The Hotkeys menu (opened from Settings). */
+function showHotkeys(): void {
+  overlay.replaceChildren(hotkeysScreen(getHotkeys(), saveHotkeys, showSettings));
 }
 
 /** The New Game window, a pop-up over the start menu. */
@@ -55,7 +68,7 @@ function showSetup(): void {
   current = null;
   hudContainer.replaceChildren();
   overlay.replaceChildren(
-    menuScreen(showSetup),
+    menuScreen(showSetup, showSettings),
     setupScreen(
       setup,
       maps,

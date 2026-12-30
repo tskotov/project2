@@ -1,3 +1,4 @@
+import { actionForKey, getHotkeys } from './hotkeys.js';
 import { STASH_SIZE, type Character, type PlayerState } from '../rules/index.js';
 import { cssColor } from './characters.js';
 import { itemImageUrl } from './itemArt.js';
@@ -95,7 +96,7 @@ export class Hud {
   }
 
   /**
-   * Enables the roll button (also Space and Enter). `onRoll` is called once; the returned function
+   * Enables the roll button (also the roll hotkey, Space by default, and Enter). `onRoll` is called once; the returned function
    * switches the button off again (for example when the player uses an item instead).
    */
   enableRoll(hint: string, onRoll: () => void): () => void {
@@ -114,7 +115,9 @@ export class Hud {
       onRoll();
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (event.code === 'Space' || event.code === 'Enter') {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // The roll key from the Hotkeys menu (Space by default); Enter always works too.
+      if (actionForKey(getHotkeys(), event.key) === 'roll' || event.key === 'Enter') {
         event.preventDefault();
         roll();
       }
