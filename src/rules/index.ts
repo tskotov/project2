@@ -5,3 +5,4 @@ export * from './layout.js';
 export * from './game.js';
 export * from './setup.js';
 export * from './items.js';
+export * from './squares.js';

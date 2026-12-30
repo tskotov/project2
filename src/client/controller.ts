@@ -24,6 +24,8 @@ import { Board } from './board.js';
 import { Hud } from './hud.js';
 import { ITEM_INFO } from './itemArt.js';
 import { ItemBar } from './itemBar.js';
+import { describeSquare } from './squareInfo.js';
+import { SquareTip } from './squareTip.js';
 
 const AI_THINK_MS = 700;
 const AFTER_TURN_MS = 250;
@@ -55,6 +57,10 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
       return null;
     case 'cannon_fired':
       return `${who(event.character)} fires ${ITEM_INFO.timos_cannon.name} at square ${event.square}! Everybody there is blasted back ${event.steps}.`;
+    case 'mouse_stole':
+      return `A mouse steals ${ITEM_INFO[event.item].name} from ${who(event.character)}!`;
+    case 'mouse_found_nothing':
+      return `A mouse sniffs around ${who(event.character)}, but there is nothing to steal.`;
     case 'chain_limit':
       return `Too many chained effects! ${who(event.character)} stays on square ${event.position} and the turn passes.`;
     case 'finish':
@@ -93,6 +99,9 @@ export class GameController {
   readonly board: Board;
   readonly hud: Hud;
   readonly itemBar = new ItemBar();
+  private readonly squareTip = new SquareTip();
+  /** While events are replayed, the players with the changes shown so far (null = the real state). */
+  private shown: readonly PlayerState[] | null = null;
   private state: GameState;
   private stopped = false;
   private readonly soleHuman: Character | null;
@@ -116,7 +125,10 @@ export class GameController {
 
     this.board = new Board(boardContainer, map);
     this.board.setPlayers(this.state.players);
-    boardContainer.append(this.itemBar.root);
+    boardContainer.append(this.itemBar.root, this.squareTip.root);
+    this.board.onHover((square) =>
+      this.squareTip.show(square ?? 0, square === null ? null : describeSquare(map, square)),
+    );
     this.hud = new Hud(this.soleHuman);
     hudContainer.replaceChildren(this.hud.root);
     this.refresh();
@@ -177,6 +189,7 @@ export class GameController {
     this.pickAbort?.abort();
     this.board.dispose();
     this.itemBar.root.remove();
+    this.squareTip.root.remove();
     this.targetBanner.remove();
   }
 
@@ -294,6 +307,7 @@ export class GameController {
 
   /** Redraws the player list and the item bar from the current state. */
   private refresh(): void {
+    this.shown = null;
     const state = this.state;
     const current = state.over ? null : currentPlayer(state);
     this.hud.update(state.players, current);
@@ -313,14 +327,32 @@ export class GameController {
     return `${parts.join(' ')} Good luck!`;
   }
 
+  /** The mouse took the item in `slot`: show the stash without it right away, before the turn is over. */
+  private showStolen(character: Character, slot: number): void {
+    const base = this.shown ?? this.state.players;
+    const players = base.map((p) =>
+      p.character === character ? { ...p, items: p.items.map((item, i) => (i === slot ? null : item)) } : p,
+    );
+    this.shown = players;
+    const current = this.state.over ? null : (players[this.state.current] ?? null);
+    this.hud.update(players, current);
+    this.itemBar.show(current, new Set());
+  }
+
   private async play(event: GameEvent): Promise<void> {
     const message = describe(event, this.soleHuman);
     if (event.type === 'roll') {
       await this.hud.showRoll(event.value, event.sides);
     }
     if (message) {
-      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_');
+      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_') || event.type.startsWith('mouse_');
       this.hud.log(message, highlight);
+    }
+    if (event.type === 'mouse_stole') {
+      await this.board.mouseVisit(event.character, event.item, () => this.showStolen(event.character, event.slot));
+    }
+    if (event.type === 'mouse_found_nothing') {
+      await this.board.mouseVisit(event.character, null);
     }
     if (event.type === 'cannon_fired') {
       await this.board.fireCannon(event.character, event.square);

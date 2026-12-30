@@ -615,3 +615,41 @@ button.primary,
   color: var(--muted);
   font-size: 14px;
 }
+
+/* ---- description of the square under the mouse ---- */
+
+.square-tip {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  width: 270px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.square-tip[hidden] {
+  display: none;
+}
+
+.square-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.square-where {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.square-tip p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}

@@ -32,22 +32,39 @@ function effectAt(map: MapDef, position: number): Effect | null {
   return null;
 }
 
+/** A mouse steals one of the player's items at random (the item is gone), or finds nothing to steal. */
+function stealItem(scene: Scene, player: Mutable<PlayerState>, rng: Rng): void {
+  const held = player.items.flatMap((item, slot) => (item === null ? [] : [{ item, slot }]));
+  if (held.length === 0) {
+    scene.events.push({ type: 'mouse_found_nothing', character: player.character });
+    return;
+  }
+  const stolen = held[rng.int(0, held.length - 1)];
+  if (!stolen) return;
+  player.items = player.items.map((item, slot) => (slot === stolen.slot ? null : item));
+  scene.events.push({ type: 'mouse_stole', character: player.character, item: stolen.item, slot: stolen.slot });
+}
+
 /**
- * Applies one effect and says where it moves the player, or null if the effect does not move them.
- * Special squares that are not part of the MVP have no effect yet.
+ * Applies one effect and says where it moves the player, or null if the effect does not move them
+ * (a mouse stealing an item does not). Special squares that are not part of the MVP have no effect yet.
  */
 function resolveEffect(
   effect: Effect,
-  position: number,
+  scene: Scene,
+  player: Mutable<PlayerState>,
   rng: Rng,
 ): { to: number; reason: MoveReason } | null {
   if (effect.kind === 'ladder') return { to: effect.to, reason: 'ladder' };
   if (effect.kind === 'snake') return { to: effect.to, reason: 'snake' };
   switch (effect.type) {
     case 'min':
-      return { to: Math.max(0, position - rng.int(1, 3)), reason: 'min' };
+      return { to: Math.max(0, player.position - rng.int(1, 3)), reason: 'min' };
     case 'womp_womp':
       return { to: 0, reason: 'womp_womp' };
+    case 'mice':
+      stealItem(scene, player, rng);
+      return null;
     default:
       return null;
   }
@@ -87,7 +104,7 @@ export function arrive(scene: Scene, player: Mutable<PlayerState>, to: number, r
       return;
     }
     triggered += 1;
-    const result = resolveEffect(effect, player.position, rng);
+    const result = resolveEffect(effect, scene, player, rng);
     if (!result || result.to === player.position) return;
     moveTo(scene, player, result.to, result.reason);
     if (player.position >= map.squares) {

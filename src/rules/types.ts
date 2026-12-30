@@ -14,6 +14,7 @@ export const SPECIAL_TYPES = [
   'tell_a_joke',
   'miss_a_turn',
   'swap_with_loser',
+  'mice',
 ] as const;
 export type SpecialType = (typeof SPECIAL_TYPES)[number];
 
@@ -101,6 +102,10 @@ export type GameEvent =
       readonly slot: number;
       readonly dropped: ItemId;
     }
+  /** Stopping on a Mice Square: a mouse stole the item in `slot` (it is gone for good). */
+  | { readonly type: 'mouse_stole'; readonly character: Character; readonly item: ItemId; readonly slot: number }
+  /** Stopping on a Mice Square with no items: the mouse leaves with nothing. */
+  | { readonly type: 'mouse_found_nothing'; readonly character: Character }
   /** Timo's Cannon hit `square`: everybody there is pushed back `steps` squares (see the `move` events that follow). */
   | { readonly type: 'cannon_fired'; readonly character: Character; readonly square: number; readonly steps: number }
   | {

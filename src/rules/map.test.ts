@@ -38,8 +38,10 @@ describe('starter map file', () => {
       { from: 40, to: 23 },
     ]);
     expect(map.special).toEqual([
+      { square: 10, type: 'mice' },
       { square: 13, type: 'womp_womp' },
       { square: 18, type: 'min' },
+      { square: 30, type: 'mice' },
       { square: 33, type: 'min' },
     ]);
     expect(map.items).toEqual(['lucky_eight', 'timos_cannon']);

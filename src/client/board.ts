@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { CHARACTERS, cellOf, rowCount, type Character, type MapDef, type MoveReason } from '../rules/index.js';
+import { CHARACTERS, cellOf, rowCount, type Character, type ItemId, type MapDef, type MoveReason } from '../rules/index.js';
 import { CHARACTER_COLORS } from './characters.js';
 import { playCannonShot } from './cannonFx.js';
+import { itemImageUrl } from './itemArt.js';
+import { loadTexture, playMouseVisit } from './mouseFx.js';
 import { FIGURE_HEIGHT, FIGURE_WIDTH, figureTexture } from './figures.js';
 import { disposeTree, tween } from './threeUtils.js';
 
@@ -27,6 +29,9 @@ const COLORS = {
   snakeHead: 0xf2b8b5,
   min: 0xf8c471,
   womp: 0xc7a6e8,
+  mice: 0xcfd6df,
+  cheese: 0xffcf3f,
+  cheeseHole: 0xe2a516,
   last: 0xffe066,
   start: 0xb8c4d6,
   ladder: 0x8b5a2b,
@@ -306,24 +311,8 @@ export class Board {
       }
 
       let hovered: number | null = null;
-      const raycaster = new THREE.Raycaster();
-      const squareAt = (event: PointerEvent): number | null => {
-        const rect = canvas.getBoundingClientRect();
-        const ndc = new THREE.Vector2(
-          ((event.clientX - rect.left) / rect.width) * 2 - 1,
-          -(((event.clientY - rect.top) / rect.height) * 2 - 1),
-        );
-        raycaster.setFromCamera(ndc, this.camera);
-        const hit = raycaster.intersectObjects([...this.tiles.values(), ...this.tokens.values()], true)[0];
-        if (!hit) return null;
-        for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
-          if (typeof o.userData.square === 'number') return o.userData.square;
-          if (typeof o.userData.character === 'string') return this.positions.get(o.userData.character as Character) ?? null;
-        }
-        return null;
-      };
       const onMove = (event: PointerEvent): void => {
-        const square = squareAt(event);
+        const square = this.squareFromPointer(event);
         hovered = square !== null && valid.has(square) ? square : null;
         canvas.style.cursor = hovered === null ? '' : 'pointer';
       };
@@ -359,6 +348,55 @@ export class Board {
       this.frameHooks.add(animate);
       if (signal.aborted) onAbort();
       else signal.addEventListener('abort', onAbort);
+    });
+  }
+
+  /** The square under a mouse position: a tile, or the figure standing on one. Null if none. */
+  private squareFromPointer(event: PointerEvent): number | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -(((event.clientY - rect.top) / rect.height) * 2 - 1),
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, this.camera);
+    const hit = raycaster.intersectObjects([...this.tiles.values(), ...this.tokens.values()], true)[0];
+    if (!hit) return null;
+    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+      if (typeof o.userData.square === 'number') return o.userData.square;
+      if (typeof o.userData.character === 'string') return this.positions.get(o.userData.character as Character) ?? null;
+    }
+    return null;
+  }
+
+  /** Calls `onChange` with the square (0 = the start) under the mouse, or null when it is not over a square. */
+  onHover(onChange: (square: number | null) => void): void {
+    const canvas = this.renderer.domElement;
+    let last: number | null | undefined;
+    const report = (square: number | null): void => {
+      if (square === last) return;
+      last = square;
+      onChange(square);
+    };
+    canvas.addEventListener('pointermove', (event) => report(this.squareFromPointer(event)));
+    canvas.addEventListener('pointerleave', () => report(null));
+  }
+
+  /**
+   * A mouse visits the figure of `character`, who stopped on a Mice Square: it steals `item`, or, with
+   * `item` null, finds nothing to steal. Resolves when the mouse is gone.
+   */
+  async mouseVisit(character: Character, item: ItemId | null, onGrab?: () => void): Promise<void> {
+    const token = this.tokens.get(character);
+    if (!token) return;
+    const loot = item ? await loadTexture(itemImageUrl(item, 'large')) : null;
+    await playMouseVisit({
+      scene: this.scene,
+      token,
+      spot: token.position.clone(),
+      headY: token.position.y + STAND_HEIGHT + FIGURE_HEIGHT * token.scale.x + 0.3,
+      loot,
+      onGrab,
     });
   }
 
@@ -482,6 +520,10 @@ export class Board {
       } else if (type === 'womp_womp') {
         color = COLORS.womp;
         tag = 'WOMP';
+      } else if (type === 'mice') {
+        color = COLORS.mice;
+        tag = 'MICE';
+        this.addCheese(n);
       } else if (ladderStarts.has(n)) {
         color = COLORS.ladderStart;
         tag = `▲ ${ladderEnds.get(n)}`;
@@ -491,6 +533,34 @@ export class Board {
       }
       addTile(n, color, String(n), tag);
     }
+  }
+
+  /** A wedge of cheese in the back corner of a Mice Square. */
+  private addCheese(square: number): void {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(0.36, 0);
+    shape.lineTo(0, 0.19);
+    shape.closePath();
+    const wedge = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: false }),
+      new THREE.MeshLambertMaterial({ color: COLORS.cheese }),
+    );
+    // The long side lies on the tile, the slope faces the camera.
+    wedge.rotation.y = -Math.PI / 4 - Math.PI / 2;
+    const holes = new THREE.MeshLambertMaterial({ color: COLORS.cheeseHole });
+    for (const [x, r] of [
+      [0.09, 0.028],
+      [0.19, 0.02],
+    ] as const) {
+      const hole = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), holes);
+      hole.position.set(x, 0.07 * (1 - x / 0.3) + 0.01, 0.2);
+      wedge.add(hole);
+    }
+    const at = worldOf(this.map, square);
+    // Back (away from the camera) and to the screen-left of the center.
+    wedge.position.set(at.x - 0.05, TILE_TOP, at.z - 0.42);
+    this.scene.add(wedge);
   }
 
   private buildLinks(): void {

@@ -47,6 +47,9 @@ Every special square triggers when a player **stops on it**.
 | **Tell Me a Joke** | The player is shown the start of a joke (e.g. "What did the chick say to the egg? …"). Every *other* player gets a small screen asking "Did you like the joke?" with two options: "I like the joke" / "I don't like the joke". If **half or more** of the other players vote that they liked it, the player gets **+50 coins**. |
 | **Miss a Turn** | The player misses their next turn. |
 | **Swap with Loser** | The player swaps places with the player closest to the start. |
+| **Mice Square** | A **mouse steals one of the player's items**, picked at random (the item is gone for good). If the player has **no items**, nothing is stolen and nothing else happens. It works for AI players too, and also when the player is *moved* onto the square (a Min Square, a ladder, Timo's Cannon). Two different animations: when the mouse steals, it runs in, the item pops out of the figure and the mouse grabs it and runs off with it; when there is nothing to steal, the mouse sniffs around, looks puzzled (a question mark) and trudges away empty-handed. |
+
+**Square descriptions:** hovering the mouse over any square (or the figure standing on it) shows a description in the **top left corner** of the board: the name of the square, its number, and what happens when you stop on it (for a ladder or a snake it also says where it leads). **Every kind of square must have a description**: the start, the finish, plain squares, ladders, snakes, and every special square type, including the ones that are not working yet (those say "Coming soon"). In the code this is enforced by the compiler and by a test.
 
 **"Closest to the start" rules** (The Helper, The X, Swap with Loser):
 - The player who just landed **counts** when finding the closest player.
@@ -160,8 +163,9 @@ Not needed for the MVP. To be revisited after it.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
 - **Items:** the 3-slot item stash with the rules above, two items, **Lucky Eight** (every player starts with one) and **Timo's Cannon** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
-- **Special squares:** Min Square and 13 Womp Womp only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
+- **Special squares:** Min Square, 13 Womp Womp and the Mice Square only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
+- **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).
 - **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
 - **Finishing:** squares are numbered 1–42, the start is position 0, and reaching or passing 42 finishes. The game ends when only one player is left who has not finished (see Requirements).
 - **Graphics:** simple placeholders for the board (flat-colored squares) and the dice. No real 3D models or effects.
@@ -225,8 +229,10 @@ snakes:
 
 # Special squares. `type` is the square's ID in the game rules.
 special:
+  - { square: 10, type: mice }
   - { square: 13, type: womp_womp }
   - { square: 18, type: min }
+  - { square: 30, type: mice }
   - { square: 33, type: min }
 
 # The items that can be found on this map (the dev "I" button offers these).
@@ -238,7 +244,7 @@ items:
 
 **Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`. What an item *does* is defined in the game rules, not in the map file.
 
-**Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
+**Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
 
 **Checks done when a map is loaded** (the game refuses to start and shows what is wrong):
 - Every square number is between 1 and `squares`.
@@ -251,7 +257,7 @@ items:
 
 **Design notes for the starting map** (not enforced by the loader):
 - Ladder tops and snake tails never sit on a special square or on the bottom of a ladder / head of a snake, so there are no chained effects.
-- The 1–3 squares before each Min Square (15–17 and 30–32) contain no ladder bottoms, snake heads or special squares, so Min Square never chains into another effect.
+- The 1–3 squares before each Min Square (15–17 and 30–32) contain no ladder bottoms or snake heads. The exception is **square 30, a Mice Square**: when the Min Square on 33 moves a player back 3, they land on 30 and the mouse visits them (a chained effect).
 
 Later, the same file can also hold per-map settings (for example the background music) and, for the full game, the rule that a Little Story square follows every Min Square.
 
