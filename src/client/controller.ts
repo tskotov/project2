@@ -1,17 +1,27 @@
 import {
+  STASH_SIZE,
+  canUseItem,
   createGame,
   currentPlayer,
+  giveItem,
   mathRng,
+  nextFreeSlot,
   playTurn,
+  useItem,
   type Character,
   type GameEvent,
   type GameState,
+  type ItemId,
   type MapDef,
   type PlayerSetup,
+  type PlayerState,
   type Rng,
+  type Stash,
 } from '../rules/index.js';
 import { Board } from './board.js';
 import { Hud } from './hud.js';
+import { ITEM_INFO } from './itemArt.js';
+import { ItemBar } from './itemBar.js';
 
 const AI_THINK_MS = 700;
 const AFTER_TURN_MS = 250;
@@ -24,7 +34,7 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
   const who = (c: Character): string => (c === soleHuman ? `${c} (you)` : c);
   switch (event.type) {
     case 'roll':
-      return `${who(event.character)} rolled a ${event.value}.`;
+      return `${who(event.character)} rolled a ${event.value}${event.sides === 6 ? '' : ` (D${event.sides})`}.`;
     case 'move':
       switch (event.reason) {
         case 'dice':
@@ -45,21 +55,41 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
       return `${who(event.character)} reached the finish in place ${event.place}!`;
     case 'game_over':
       return null;
+    case 'item_used':
+      return `${who(event.character)} uses ${ITEM_INFO[event.item].name}.`;
+    case 'item_picked':
+      return `${who(event.character)} picks up ${ITEM_INFO[event.item].name}.`;
+    case 'item_dropped':
+      return `${who(event.character)}'s items are full: ${ITEM_INFO[event.item].name} is dropped.`;
+    case 'item_replaced':
+      return `${who(event.character)} swaps ${ITEM_INFO[event.dropped].name} for ${ITEM_INFO[event.item].name}.`;
   }
 }
+
+/** What a human can do at the start of their turn. */
+type HumanAction = { readonly kind: 'roll' } | { readonly kind: 'item'; readonly slot: number };
 
 export interface GameCallbacks {
   /** Called when the game is over, with the final ranking (first place first). */
   onGameOver(ranking: readonly PlayerSetup[]): void;
+  /** A human picked up an item but the stash is full: drop the new item, or replace one of the held items. */
+  chooseForFullStash(
+    character: Character,
+    item: ItemId,
+    stash: Stash,
+  ): Promise<'drop' | { readonly replace: number }>;
 }
 
-/** Runs one game: turns, AI, animations, and the side panel. */
+/** Runs one game: turns, items, AI, animations, and the side panel. */
 export class GameController {
   readonly board: Board;
   readonly hud: Hud;
+  readonly itemBar = new ItemBar();
   private state: GameState;
   private stopped = false;
   private readonly soleHuman: Character | null;
+  /** A dialog is open (full stash): the roll is on hold. */
+  private busy = false;
 
   constructor(
     boardContainer: HTMLElement,
@@ -75,10 +105,12 @@ export class GameController {
 
     this.board = new Board(boardContainer, map);
     this.board.setPlayers(this.state.players);
+    boardContainer.append(this.itemBar.root);
     this.hud = new Hud(this.soleHuman);
     hudContainer.replaceChildren(this.hud.root);
-    this.hud.update(this.state.players, currentPlayer(this.state));
+    this.refresh();
     this.hud.log(this.welcome(), true);
+    if (import.meta.env.DEV) this.hud.log('Dev shortcut: press I to give the current player an item.');
   }
 
   /** Plays the game until it is over, or until stop() is called. */
@@ -86,8 +118,18 @@ export class GameController {
     while (!this.state.over && !this.stopped) {
       const player = currentPlayer(this.state);
       if (player.kind === 'human') {
-        await this.hud.waitForRoll(player.character);
+        // Use an item first if you like (one per turn), then roll.
+        for (;;) {
+          const action = await this.waitForHumanAction(player);
+          if (this.stopped) return;
+          if (action.kind === 'roll') break;
+          const used = useItem(this.state, action.slot);
+          this.state = used.state;
+          for (const event of used.events) await this.play(event);
+          this.refresh();
+        }
       } else {
+        // The AI ignores items for now.
         this.hud.setWaiting(player.character);
         await sleep(AI_THINK_MS);
       }
@@ -100,7 +142,7 @@ export class GameController {
       }
       this.state = state;
       this.hud.clearHint();
-      this.hud.update(state.players, state.over ? null : currentPlayer(state));
+      this.refresh();
       await sleep(AFTER_TURN_MS);
     }
 
@@ -117,6 +159,73 @@ export class GameController {
   stop(): void {
     this.stopped = true;
     this.board.dispose();
+    this.itemBar.root.remove();
+  }
+
+  /**
+   * A player picks up an item. With a free slot it is added. With a full stash a human chooses
+   * (drop the new item, or replace one they hold), and the AI drops the new item.
+   */
+  async giveItemTo(character: Character, item: ItemId): Promise<void> {
+    const player = this.state.players.find((p) => p.character === character);
+    if (!player) return;
+
+    let whenFull: 'drop' | { readonly replace: number } = 'drop';
+    if (nextFreeSlot(player.items) === null && player.kind === 'human') {
+      this.setBusy(true);
+      whenFull = await this.callbacks.chooseForFullStash(character, item, player.items);
+      this.setBusy(false);
+      if (this.stopped) return;
+    }
+    // The stash may have changed while the dialog was open, so give from the latest state.
+    const given = giveItem(this.state, character, item, whenFull);
+    this.state = given.state;
+    for (const event of given.events) await this.play(event);
+    this.refresh();
+  }
+
+  private waitForHumanAction(player: PlayerState): Promise<HumanAction> {
+    return new Promise((resolve) => {
+      const canUse = [...Array(STASH_SIZE).keys()].some((slot) => canUseItem(this.state, slot));
+      const { diceSides } = this.state.turn;
+      const hint =
+        (player.character === this.soleHuman
+          ? 'Your turn! Click the dice or press Space.'
+          : `${player.character}, it's your turn! Click the dice or press Space.`) +
+        (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ' Or use an item first.' : '');
+
+      const onDevKey = (event: KeyboardEvent): void => {
+        if (event.key.toLowerCase() === 'i' && !this.busy) void this.giveItemTo(player.character, 'lucky_eight');
+      };
+      const done = (action: HumanAction): void => {
+        stopRoll();
+        stopUse();
+        window.removeEventListener('keydown', onDevKey);
+        resolve(action);
+      };
+      const stopRoll = this.hud.enableRoll(hint, () => done({ kind: 'roll' }));
+      const stopUse = this.itemBar.enableUse((slot) => {
+        if (!this.busy && canUseItem(this.state, slot)) done({ kind: 'item', slot });
+      });
+      if (import.meta.env.DEV) window.addEventListener('keydown', onDevKey);
+    });
+  }
+
+  private setBusy(busy: boolean): void {
+    this.busy = busy;
+    this.hud.blocked = busy;
+  }
+
+  /** Redraws the player list and the item bar from the current state. */
+  private refresh(): void {
+    const state = this.state;
+    const current = state.over ? null : currentPlayer(state);
+    this.hud.update(state.players, current);
+    const usable = new Set<number>();
+    if (current?.kind === 'human') {
+      for (let slot = 0; slot < STASH_SIZE; slot++) if (canUseItem(state, slot)) usable.add(slot);
+    }
+    this.itemBar.show(current, usable);
   }
 
   private welcome(): string {
@@ -131,9 +240,12 @@ export class GameController {
   private async play(event: GameEvent): Promise<void> {
     const message = describe(event, this.soleHuman);
     if (event.type === 'roll') {
-      await this.hud.showRoll(event.value);
+      await this.hud.showRoll(event.value, event.sides);
     }
-    if (message) this.hud.log(message, event.type === 'finish' || event.type === 'chain_limit');
+    if (message) {
+      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_');
+      this.hud.log(message, highlight);
+    }
     if (event.type === 'move') {
       await this.board.moveToken(event.character, event.from, event.to, event.reason);
     }

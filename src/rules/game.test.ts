@@ -68,7 +68,7 @@ describe('movement', () => {
     expect(state.players[1]?.position).toBe(0);
     expect(currentPlayer(state).character).toBe('Luna');
     expect(events).toEqual([
-      { type: 'roll', character: 'Lila', value: 4 },
+      { type: 'roll', character: 'Lila', value: 4, sides: 6 },
       { type: 'move', character: 'Lila', from: 0, to: 4, reason: 'dice' },
     ]);
   });

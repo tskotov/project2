@@ -10,6 +10,7 @@ import {
   type PlayerState,
   type SpecialType,
 } from './types.js';
+import { freshTurn, startingStash } from './items.js';
 import type { Rng } from './rng.js';
 
 export interface TurnResult {
@@ -45,9 +46,9 @@ export function createGame(map: MapDef, setups: readonly PlayerSetup[]): GameSta
 
   const players: PlayerState[] = [...setups]
     .sort((a, b) => CHARACTERS.indexOf(a.character) - CHARACTERS.indexOf(b.character))
-    .map((s) => ({ character: s.character, kind: s.kind, position: 0, place: null }));
+    .map((s) => ({ character: s.character, kind: s.kind, items: startingStash(), position: 0, place: null }));
 
-  return { map, players, current: 0, over: false };
+  return { map, players, current: 0, over: false, turn: freshTurn() };
 }
 
 type Effect =
@@ -88,7 +89,10 @@ function resolveEffect(
   }
 }
 
-/** Plays the current player's turn: roll, move, resolve effects, then pass the turn. */
+/**
+ * Plays the current player's turn: roll, move, resolve effects, then pass the turn.
+ * Items are used before this (see `useItem`); an item used earlier in the turn changes the roll.
+ */
 export function playTurn(state: GameState, rng: Rng): TurnResult {
   if (state.over) throw new Error('The game is over.');
 
@@ -112,8 +116,9 @@ export function playTurn(state: GameState, rng: Rng): TurnResult {
     events.push({ type: 'finish', character, place: finishedCount });
   };
 
-  const value = rng.int(1, 6);
-  events.push({ type: 'roll', character, value });
+  const sides = state.turn.diceSides;
+  const value = rng.int(1, sides);
+  events.push({ type: 'roll', character, value, sides });
 
   if (position + value >= map.squares) {
     // Any roll that reaches or passes the last square finishes.
@@ -166,5 +171,5 @@ export function playTurn(state: GameState, rng: Rng): TurnResult {
     } while (players[next]?.place !== null);
   }
 
-  return { state: { map, players, current: next, over }, events };
+  return { state: { map, players, current: next, over, turn: freshTurn() }, events };
 }

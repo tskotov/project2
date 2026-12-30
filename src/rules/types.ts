@@ -39,6 +39,14 @@ export interface MapDef {
   readonly special: readonly SpecialSquare[];
 }
 
+/** IDs of special items (what each one does is defined in `items.ts`). */
+export const ITEM_IDS = ['lucky_eight'] as const;
+export type ItemId = (typeof ITEM_IDS)[number];
+
+/** A player can hold this many items. A slot is an item or null (free). */
+export const STASH_SIZE = 3;
+export type Stash = readonly (ItemId | null)[];
+
 export type PlayerKind = 'human' | 'ai';
 
 export interface PlayerSetup {
@@ -49,10 +57,20 @@ export interface PlayerSetup {
 export interface PlayerState {
   readonly character: Character;
   readonly kind: PlayerKind;
+  /** Items held, `STASH_SIZE` slots. Using an item frees its slot; the other items stay where they are. */
+  readonly items: Stash;
   /** 0 = start, 1..squares = on the board. Reaching `squares` means finished. */
   readonly position: number;
   /** Final place (1 = first), or null while still playing. */
   readonly place: number | null;
+}
+
+/** What has happened so far in the current player's turn (reset when the turn passes). */
+export interface TurnState {
+  /** Only one item can be used per turn. */
+  readonly itemUsed: boolean;
+  /** Number of sides of the die rolled this turn (6, unless an item changed it). */
+  readonly diceSides: number;
 }
 
 export interface GameState {
@@ -62,12 +80,25 @@ export interface GameState {
   /** Index into `players` of the player whose turn it is. */
   readonly current: number;
   readonly over: boolean;
+  readonly turn: TurnState;
 }
 
 export type MoveReason = 'dice' | 'ladder' | 'snake' | 'min' | 'womp_womp';
 
 export type GameEvent =
-  | { readonly type: 'roll'; readonly character: Character; readonly value: number }
+  | { readonly type: 'roll'; readonly character: Character; readonly value: number; readonly sides: number }
+  | { readonly type: 'item_used'; readonly character: Character; readonly item: ItemId; readonly slot: number }
+  | { readonly type: 'item_picked'; readonly character: Character; readonly item: ItemId; readonly slot: number }
+  /** The new item was thrown away (full stash, and the player kept what they had). */
+  | { readonly type: 'item_dropped'; readonly character: Character; readonly item: ItemId }
+  /** Full stash: the item in `slot` was thrown away and replaced by the new one. */
+  | {
+      readonly type: 'item_replaced';
+      readonly character: Character;
+      readonly item: ItemId;
+      readonly slot: number;
+      readonly dropped: ItemId;
+    }
   | {
       readonly type: 'move';
       readonly character: Character;

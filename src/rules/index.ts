@@ -4,3 +4,4 @@ export * from './map.js';
 export * from './layout.js';
 export * from './game.js';
 export * from './setup.js';
+export * from './items.js';

@@ -1,5 +1,7 @@
-import type { Character, PlayerState } from '../rules/index.js';
+import { STASH_SIZE, type Character, type PlayerState } from '../rules/index.js';
 import { cssColor } from './characters.js';
+import { itemImageUrl } from './itemArt.js';
+import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
 
 const PIPS: Record<number, number[]> = {
   1: [4],
@@ -32,6 +34,8 @@ export class Hud {
   private readonly hint = el('p', 'hint');
   private readonly logList = el('ul', 'log');
   private readonly rows = new Map<Character, HTMLElement>();
+  /** While true (a dialog is open), the roll button and keys do nothing. */
+  blocked = false;
 
   /**
    * `soleHuman` is the character of the only human player, who is then addressed
@@ -42,12 +46,13 @@ export class Hud {
     const diceBox = el('div', 'dice-box');
     diceBox.append(this.die, this.rollButton);
     this.root.append(title, this.playerList, diceBox, this.hint, this.logList);
-    this.showFace(1);
+    this.showFace(1, 6);
     this.rollButton.disabled = true;
   }
 
   /** Refreshes the player list: positions, places, and whose turn it is. */
   update(players: readonly PlayerState[], current: PlayerState | null): void {
+    hideItemTooltip();
     this.playerList.replaceChildren();
     this.rows.clear();
     for (const player of players) {
@@ -63,37 +68,60 @@ export class Hud {
           : player.position === 0
             ? 'at start'
             : `square ${player.position}`;
-      row.append(dot, name, el('span', 'status', status));
+      row.append(dot, name, this.itemIcons(player), el('span', 'status', status));
       this.playerList.append(row);
       this.rows.set(player.character, row);
     }
   }
 
-  /** Enables the roll button and resolves when the player rolls (button, Space or Enter). */
-  waitForRoll(character: Character): Promise<void> {
-    this.hint.textContent =
-      character === this.soleHuman
-        ? 'Your turn! Click the dice or press Space.'
-        : `${character}, it's your turn! Click the dice or press Space.`;
+  /** The small icons of a player's items (3 slots, empty ones are outlines), shown in the player list. */
+  private itemIcons(player: PlayerState): HTMLElement {
+    const box = el('span', 'mini-items');
+    for (let slot = 0; slot < STASH_SIZE; slot++) {
+      const item = player.items[slot] ?? null;
+      const icon = el('span', item ? 'mini-slot' : 'mini-slot empty');
+      if (item) {
+        const img = el('img');
+        img.src = itemImageUrl(item, 'small');
+        img.alt = '';
+        img.draggable = false;
+        icon.append(img);
+        icon.tabIndex = 0;
+        attachItemTooltip(icon, () => item);
+      }
+      box.append(icon);
+    }
+    return box;
+  }
+
+  /**
+   * Enables the roll button (also Space and Enter). `onRoll` is called once; the returned function
+   * switches the button off again (for example when the player uses an item instead).
+   */
+  enableRoll(hint: string, onRoll: () => void): () => void {
+    this.hint.textContent = hint;
     this.rollButton.disabled = false;
     this.rollButton.focus();
-    return new Promise((resolve) => {
-      const done = (): void => {
-        this.rollButton.removeEventListener('click', done);
-        window.removeEventListener('keydown', onKey);
-        this.rollButton.disabled = true;
-        this.hint.textContent = '';
-        resolve();
-      };
-      const onKey = (event: KeyboardEvent): void => {
-        if (event.code === 'Space' || event.code === 'Enter') {
-          event.preventDefault();
-          done();
-        }
-      };
-      this.rollButton.addEventListener('click', done);
-      window.addEventListener('keydown', onKey);
-    });
+    const stop = (): void => {
+      this.rollButton.removeEventListener('click', roll);
+      window.removeEventListener('keydown', onKey);
+      this.rollButton.disabled = true;
+      this.hint.textContent = '';
+    };
+    const roll = (): void => {
+      if (this.blocked) return;
+      stop();
+      onRoll();
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.code === 'Space' || event.code === 'Enter') {
+        event.preventDefault();
+        roll();
+      }
+    };
+    this.rollButton.addEventListener('click', roll);
+    window.addEventListener('keydown', onKey);
+    return stop;
   }
 
   setWaiting(character: Character): void {
@@ -105,14 +133,14 @@ export class Hud {
   }
 
   /** Shows a short rolling animation, then the final face. */
-  async showRoll(value: number): Promise<void> {
+  async showRoll(value: number, sides = 6): Promise<void> {
     this.die.classList.add('rolling');
     for (let i = 0; i < 6; i++) {
-      this.showFace(1 + Math.floor(Math.random() * 6));
+      this.showFace(1 + Math.floor(Math.random() * sides), sides);
       await sleep(90);
     }
     this.die.classList.remove('rolling');
-    this.showFace(value);
+    this.showFace(value, sides);
     await sleep(250);
   }
 
@@ -122,12 +150,19 @@ export class Hud {
     while (this.logList.children.length > 40) this.logList.lastElementChild?.remove();
   }
 
-  private showFace(value: number): void {
+  /** A six-sided die shows pips. Other dice show the number, with the kind of die in the corner. */
+  private showFace(value: number, sides: number): void {
     this.die.replaceChildren();
-    const pips = PIPS[value] ?? [];
-    for (let cell = 0; cell < 9; cell++) {
-      this.die.append(el('span', pips.includes(cell) ? 'pip' : 'pip empty'));
+    this.die.classList.toggle('numeric', sides !== 6);
+    this.die.dataset.sides = String(sides);
+    if (sides === 6) {
+      const pips = PIPS[value] ?? [];
+      for (let cell = 0; cell < 9; cell++) {
+        this.die.append(el('span', pips.includes(cell) ? 'pip' : 'pip empty'));
+      }
+    } else {
+      this.die.append(el('span', 'die-number', String(value)));
     }
-    this.die.setAttribute('aria-label', `Dice shows ${value}`);
+    this.die.setAttribute('aria-label', `D${sides} shows ${value}`);
   }
 }

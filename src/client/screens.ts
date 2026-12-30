@@ -1,4 +1,5 @@
 import {
+  STASH_SIZE,
   CHARACTERS,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -6,11 +7,16 @@ import {
   mathRng,
   seatProblems,
   shuffleSeats,
+  type Character,
+  type ItemId,
   type PlayerSetup,
+  type Stash,
   type Seat,
   type Seats,
 } from '../rules/index.js';
 import { cssColor } from './characters.js';
+import { ITEM_INFO, itemImageUrl } from './itemArt.js';
+import { attachItemTooltip } from './itemTooltip.js';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -137,6 +143,56 @@ export function resultScreen(
   buttons.append(again, change);
 
   return panel(el('h1', undefined, title), list, buttons);
+}
+
+/**
+ * Shown when a player picks up an item but already holds 3: drop the new item, or click one of
+ * the held items to replace it with the new one.
+ */
+export function fullStashScreen(
+  character: Character,
+  item: ItemId,
+  stash: Stash,
+  onChoose: (choice: 'drop' | { readonly replace: number }) => void,
+): HTMLElement {
+  const picture = (id: ItemId): HTMLImageElement => {
+    const img = el('img', 'stash-picture');
+    img.src = itemImageUrl(id, 'large');
+    img.alt = ITEM_INFO[id].name;
+    img.draggable = false;
+    return img;
+  };
+
+  const incoming = el('div', 'stash-incoming');
+  incoming.append(picture(item), el('strong', undefined, ITEM_INFO[item].name));
+
+  const held = el('div', 'item-slots');
+  for (let slot = 0; slot < STASH_SIZE; slot++) {
+    const heldItem = stash[slot] ?? null;
+    const button = el('button', 'item-slot usable');
+    button.type = 'button';
+    if (heldItem) {
+      button.append(picture(heldItem));
+      button.setAttribute('aria-label', `Replace ${ITEM_INFO[heldItem].name} with ${ITEM_INFO[item].name}`);
+      attachItemTooltip(button, () => heldItem);
+      button.addEventListener('click', () => onChoose({ replace: slot }));
+    } else {
+      button.disabled = true;
+    }
+    held.append(button);
+  }
+
+  const drop = el('button', 'primary', `Drop ${ITEM_INFO[item].name}`);
+  drop.addEventListener('click', () => onChoose('drop'));
+
+  return panel(
+    el('h1', undefined, 'Your items are full'),
+    el('p', 'subtitle', `${character} found a new item, but can only hold ${STASH_SIZE}.`),
+    incoming,
+    el('h2', undefined, 'Click an item to replace it with the new one, or drop the new item.'),
+    held,
+    drop,
+  );
 }
 
 /** Shown when the map file is invalid: the game refuses to start and says what is wrong. */
