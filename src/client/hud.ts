@@ -33,7 +33,11 @@ export class Hud {
   private readonly logList = el('ul', 'log');
   private readonly rows = new Map<Character, HTMLElement>();
 
-  constructor(private readonly humanCharacter: Character) {
+  /**
+   * `soleHuman` is the character of the only human player, who is then addressed
+   * as "You". With several humans on one screen it is null and players are named.
+   */
+  constructor(private readonly soleHuman: Character | null) {
     const title = el('h1', undefined, 'Snakes & Ladders');
     const diceBox = el('div', 'dice-box');
     diceBox.append(this.die, this.rollButton);
@@ -51,7 +55,7 @@ export class Hud {
       if (current && player.character === current.character) row.classList.add('current');
       const dot = el('span', 'dot');
       dot.style.background = cssColor(player.character);
-      const who = player.character === this.humanCharacter ? 'You' : 'AI';
+      const who = player.kind === 'ai' ? 'AI' : player.character === this.soleHuman ? 'You' : 'Human';
       const name = el('span', 'name', `${player.character} (${who})`);
       const status =
         player.place !== null
@@ -66,8 +70,11 @@ export class Hud {
   }
 
   /** Enables the roll button and resolves when the player rolls (button, Space or Enter). */
-  waitForRoll(): Promise<void> {
-    this.hint.textContent = 'Your turn! Click the dice or press Space.';
+  waitForRoll(character: Character): Promise<void> {
+    this.hint.textContent =
+      character === this.soleHuman
+        ? 'Your turn! Click the dice or press Space.'
+        : `${character}, it's your turn! Click the dice or press Space.`;
     this.rollButton.disabled = false;
     this.rollButton.focus();
     return new Promise((resolve) => {

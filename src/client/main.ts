@@ -1,8 +1,9 @@
 import starterMapText from '../../maps/starter-42.yaml?raw';
-import { MapValidationError, parseMap, type MapDef } from '../rules/index.js';
+import { MapValidationError, parseMap, playersFromSeats, type MapDef, type Seats } from '../rules/index.js';
 import './style.css';
 import { GameController } from './controller.js';
-import { mapErrorScreen, resultScreen, setupScreen, type SetupChoice } from './screens.js';
+import { preloadFigures } from './figures.js';
+import { mapErrorScreen, resultScreen, setupScreen } from './screens.js';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('Missing #app element');
@@ -24,7 +25,9 @@ try {
   throw error;
 }
 
-let choice: SetupChoice = { human: 'random', ai: 'random' };
+let seats: Seats = { Lila: 'human', Luna: 'ai', May: 'empty', Jake: 'empty', Alex: 'empty', Zoro: 'empty' };
+preloadFigures();
+
 let current: GameController | null = null;
 
 function showSetup(): void {
@@ -32,8 +35,8 @@ function showSetup(): void {
   current = null;
   hudContainer.replaceChildren();
   overlay.replaceChildren(
-    setupScreen(choice, (picked) => {
-      choice = picked;
+    setupScreen(seats, (picked) => {
+      seats = picked;
       startGame();
     }),
   );
@@ -42,9 +45,9 @@ function showSetup(): void {
 function startGame(): void {
   current?.stop();
   overlay.replaceChildren();
-  const game = new GameController(boardContainer, hudContainer, map, choice, {
-    onGameOver(ranking, human) {
-      overlay.replaceChildren(resultScreen(ranking, human, startGame, showSetup));
+  const game = new GameController(boardContainer, hudContainer, map, playersFromSeats(seats), {
+    onGameOver(ranking) {
+      overlay.replaceChildren(resultScreen(ranking, startGame, showSetup));
     },
   });
   current = game;

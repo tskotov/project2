@@ -241,8 +241,55 @@ button.primary,
   font-weight: 600;
 }
 
+.seats-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.seat-name {
+  width: 52px;
+  font-weight: 600;
+}
+
+.segmented {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.segmented .chip {
+  min-width: 84px;
+  justify-content: center;
+}
+
+.seat-summary {
+  margin: 14px 0 0;
+  color: var(--muted);
+}
+
+.seat-problems {
+  min-height: 1.2em;
+  margin: 4px 0 0;
+  color: #c0392b;
+  font-size: 14px;
+}
+
 .screen-box > .primary {
-  margin-top: 26px;
+  margin-top: 14px;
   width: 100%;
   padding: 12px;
   font-size: 16px;

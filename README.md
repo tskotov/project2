@@ -140,19 +140,22 @@ Not needed for the MVP. To be revisited after it.
 ### In scope
 - **Platform:** desktop browser only.
 - **Board:** a single map with 42 squares, loaded from a map file (see *Map file* below).
-- **Players:** exactly **2**: one human and one AI.
-- **Game setup:** a simple setup screen where the player picks **their own character** and the **AI's character**. Each can also be set to **Random** (the two characters must be different). Characters are cosmetic placeholders. The full Heroes of Might and Magic III-style slot setup (Human / AI / Empty for each of the six characters) comes after the MVP.
+- **Players:** **2 to 6**, any mix of humans and AI, with at least one human (for example 5 humans, or 3 humans + 1 AI, or 1 human + 5 AI).
+- **Game setup:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Characters are cosmetic.
+- **Several humans:** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. Playing together online is out of scope until the server exists.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
 - **Special squares:** Min Square and 13 Womp Womp only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
 - **Finishing:** squares are numbered 1–42, the start is position 0, and reaching or passing 42 finishes. The game ends when only one player is left who has not finished (see Requirements).
-- **Graphics:** simple placeholders (flat-colored squares, simple shapes for characters and dice). No real 3D models or effects.
+- **Graphics:** simple placeholders for the board (flat-colored squares) and the dice. No real 3D models or effects.
+- **Figures:** each player's figure is a flat round stand (wider than tall, in the character's color) with a paper cut-out of the character standing in it, like the cardboard figures of a board game. The six characters are drawn as anime-style teenagers (see *Character designs* below). The art is drawn in code (SVG) and is a first version that can be replaced by hand-made art later.
+- **Figures on a square:** a single figure stands exactly in the center of its square. When several figures share a square, they are spread out equally around the center, and the others make room when one arrives or leaves.
 - **Screens:** game setup → game → result screen (winner, "play again").
 
 ### Out of scope
-- Multiplayer (more than one human), games with more than 2 players, the full slot-based game setup, accounts, ladder and ranking
+- Online multiplayer (humans on different devices), accounts, ladder and ranking
 - All other special squares and all special items
 - Other maps, themes, languages, and the story collection
 - Rewards (coins, gems, wins)
@@ -160,6 +163,20 @@ Not needed for the MVP. To be revisited after it.
 - Real isometric 3D graphics and visual effects
 - Mobile and touch support
 - A server (the MVP runs entirely in the browser)
+
+### Character designs
+A first version, to be reviewed. Each character keeps the color used for the stand and the player list.
+
+| Character | Color | Look |
+|---|---|---|
+| **Lila** | pink | Girl. Pink twin-tails with white bows, sailor-style school uniform with a pink skirt, big cheerful smile. |
+| **Luna** | purple | Girl. Long dark-violet hair with a golden crescent-moon pin, purple cardigan, plaid skirt, black knee socks, calm. |
+| **May** | green | Girl. Brown high ponytail with a green hair tie, round green glasses, green jacket with backpack straps, shorts, boots. |
+| **Jake** | blue | Boy. Messy dark hair, white headphones, blue hoodie, jeans and white sneakers, relaxed smirk. |
+| **Alex** | orange | Boy. Spiky orange hair with a sports headband, a band-aid on the cheek, orange track jacket, shorts, big grin. |
+| **Zoro** | teal | Boy. Short dark-green hair, stern look, dark school-style coat with a long teal scarf, a wooden sword on the back. |
+
+The genders and looks are only a proposal: the characters are cosmetic and can be changed freely.
 
 ### Map file
 Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml`.
@@ -225,13 +242,13 @@ Later, the same file can also hold per-map settings (for example the background 
 
 ### Done criteria
 The MVP is finished when:
-1. The game starts in a desktop browser with a setup screen where the player picks their own character and the AI's character, or chooses random for either.
+1. The game starts in a desktop browser with a setup screen where each character slot can be set to Human, AI, or Empty (2–6 players, at least one Human), with a Random button for the characters.
 2. All players start at position 0 and take turns in character order.
-3. The human clicks the dice, sees the D6 result, and the token moves that many squares.
+3. Each human, on their own turn (also when several humans share the screen), clicks the dice, sees the D6 result, and the token moves that many squares.
 4. AI players play their turns automatically.
 5. Ladders and snakes move the token correctly, as defined in the map file.
 6. Min Square moves the token back 1–3 squares (random), and 13 Womp Womp sends it to the start.
-7. The game ends when one of the two players finishes, shows the result (winner and runner-up), and offers "play again".
+7. The game ends when only one player is left who has not finished, shows the final ranking, and offers "play again".
 8. The map is loaded from `maps/starter-42.yaml`, and an invalid map gives a clear error.
 9. Automated tests cover movement, finishing and ranking, ladders, snakes, both special squares, the chain limit, turn order, and map validation, using fixed dice rolls.
 

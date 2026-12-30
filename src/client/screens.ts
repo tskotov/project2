@@ -1,10 +1,16 @@
-import { CHARACTERS, type Character, type CharacterChoice } from '../rules/index.js';
+import {
+  CHARACTERS,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  countSeats,
+  mathRng,
+  seatProblems,
+  shuffleSeats,
+  type PlayerSetup,
+  type Seat,
+  type Seats,
+} from '../rules/index.js';
 import { cssColor } from './characters.js';
-
-export interface SetupChoice {
-  readonly human: CharacterChoice;
-  readonly ai: CharacterChoice;
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -25,88 +31,112 @@ function panel(...children: HTMLElement[]): HTMLElement {
   return screen;
 }
 
-/** Game setup: pick your character and the AI's character (or random for either). */
-export function setupScreen(initial: SetupChoice, onStart: (choice: SetupChoice) => void): HTMLElement {
-  let human: CharacterChoice = initial.human;
-  let ai: CharacterChoice = initial.ai;
+const SEAT_LABELS: Record<Seat, string> = { human: 'Human', ai: 'AI', empty: 'Empty' };
+const SEAT_ORDER: readonly Seat[] = ['human', 'ai', 'empty'];
 
-  const humanGroup = el('div', 'chips');
-  const aiGroup = el('div', 'chips');
+/**
+ * Game setup, like in Heroes of Might and Magic III: each of the six characters is set to
+ * Human, AI or Empty. Several humans share the screen and take turns (hot-seat).
+ */
+export function setupScreen(initial: Seats, onStart: (seats: Seats) => void): HTMLElement {
+  let seats: Seats = initial;
+
+  const rows = el('ul', 'seats');
+  const summary = el('p', 'seat-summary');
+  const problems = el('p', 'seat-problems');
   const start = el('button', 'primary', 'Start game');
-  start.addEventListener('click', () => onStart({ human, ai }));
-
-  const chip = (
-    group: HTMLElement,
-    choice: CharacterChoice,
-    selected: boolean,
-    disabled: boolean,
-    pick: () => void,
-  ): void => {
-    const button = el('button', 'chip', choice === 'random' ? 'Random' : choice);
-    button.type = 'button';
-    button.classList.toggle('selected', selected);
-    button.disabled = disabled;
-    if (choice !== 'random') {
-      const dot = el('span', 'dot');
-      dot.style.background = cssColor(choice);
-      button.prepend(dot);
-    }
-    button.addEventListener('click', pick);
-    group.append(button);
-  };
+  start.addEventListener('click', () => {
+    if (seatProblems(seats).length === 0) onStart(seats);
+  });
+  const random = el('button', undefined, 'Random');
+  random.type = 'button';
+  random.title = 'Give the same seats to random characters';
+  random.addEventListener('click', () => {
+    seats = shuffleSeats(seats, mathRng());
+    render();
+  });
 
   const render = (): void => {
-    humanGroup.replaceChildren();
-    aiGroup.replaceChildren();
-    const choices: CharacterChoice[] = ['random', ...CHARACTERS];
-    for (const choice of choices) {
-      chip(humanGroup, choice, human === choice, choice !== 'random' && ai === choice, () => {
-        human = choice;
-        render();
-      });
-      chip(aiGroup, choice, ai === choice, choice !== 'random' && human === choice, () => {
-        ai = choice;
-        render();
-      });
+    rows.replaceChildren();
+    for (const character of CHARACTERS) {
+      const row = el('li', 'seat');
+      const dot = el('span', 'dot');
+      dot.style.background = cssColor(character);
+      const name = el('span', 'seat-name', character);
+      const choices = el('div', 'segmented');
+      for (const seat of SEAT_ORDER) {
+        const button = el('button', 'chip', SEAT_LABELS[seat]);
+        button.type = 'button';
+        button.classList.toggle('selected', seats[character] === seat);
+        button.setAttribute('aria-pressed', String(seats[character] === seat));
+        button.addEventListener('click', () => {
+          seats = { ...seats, [character]: seat };
+          render();
+        });
+        choices.append(button);
+      }
+      row.append(dot, name, choices);
+      rows.append(row);
     }
+
+    const humans = countSeats(seats, 'human');
+    const ais = countSeats(seats, 'ai');
+    summary.textContent = `${humans + ais} players: ${humans} human, ${ais} AI`;
+    const found = seatProblems(seats);
+    problems.textContent = found.join(' ');
+    start.disabled = found.length > 0;
   };
   render();
 
+  const heading = el('div', 'seats-heading');
+  heading.append(el('h2', undefined, 'Players'), random);
+
   return panel(
     el('h1', undefined, 'Snakes & Ladders'),
-    el('p', 'subtitle', 'Race the AI to the last square.'),
-    el('h2', undefined, 'Your character'),
-    humanGroup,
-    el('h2', undefined, 'AI opponent'),
-    aiGroup,
+    el('p', 'subtitle', `Set each character to Human or AI (${MIN_PLAYERS} to ${MAX_PLAYERS} players). Humans share this screen and take turns.`),
+    heading,
+    rows,
+    summary,
+    problems,
     start,
   );
 }
 
 export function resultScreen(
-  ranking: readonly Character[],
-  human: Character,
+  ranking: readonly PlayerSetup[],
   onPlayAgain: () => void,
   onChangeSetup: () => void,
 ): HTMLElement {
-  const won = ranking[0] === human;
+  const humans = ranking.filter((p) => p.kind === 'human').length;
+  const label = (p: PlayerSetup): string =>
+    p.kind === 'ai' ? `${p.character} (AI)` : humans === 1 ? `${p.character} (You)` : p.character;
+
+  const winner = ranking[0];
+  const title = !winner
+    ? 'Game over'
+    : winner.kind === 'ai'
+      ? `${winner.character} (AI) wins`
+      : humans === 1
+        ? 'You win! 🎉'
+        : `${winner.character} wins! 🎉`;
+
   const list = el('ol', 'ranking');
-  ranking.forEach((character) => {
+  for (const player of ranking) {
     const item = el('li');
     const dot = el('span', 'dot');
-    dot.style.background = cssColor(character);
-    item.append(dot, el('span', undefined, `${character} ${character === human ? '(You)' : '(AI)'}`));
+    dot.style.background = cssColor(player.character);
+    item.append(dot, el('span', undefined, label(player)));
     list.append(item);
-  });
+  }
 
   const again = el('button', 'primary', 'Play again');
   again.addEventListener('click', onPlayAgain);
-  const change = el('button', undefined, 'Change characters');
+  const change = el('button', undefined, 'Change players');
   change.addEventListener('click', onChangeSetup);
   const buttons = el('div', 'buttons');
   buttons.append(again, change);
 
-  return panel(el('h1', undefined, won ? 'You win! 🎉' : 'The AI wins'), list, buttons);
+  return panel(el('h1', undefined, title), list, buttons);
 }
 
 /** Shown when the map file is invalid: the game refuses to start and says what is wrong. */

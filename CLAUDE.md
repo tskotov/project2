@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A web "Snakes and Ladders" game with extra special squares, items, and (later) online multiplayer with ladder/ranking. `README.md` is the source of truth for requirements. It separates the full-game requirements from the **MVP section** and a list of **deferred decisions**. Read the MVP section before adding features: anything outside it is out of scope until the user says otherwise. Do not invent rules; if a rule is a deferred decision, ask.
 
-The MVP is built: one human vs one AI on the 42-square starter map, desktop browser, placeholder 3D graphics, no sound, no server.
+The MVP is built: 2–6 players (any mix of humans and AI, at least one human) on the 42-square starter map, desktop browser, placeholder 3D graphics, no sound, no server. Several humans play hot-seat on one screen.
 
 ## Commands
 
@@ -27,9 +27,9 @@ There is no linter configured.
   - `game.ts`: `createGame`, `playTurn(state, rng)` returning `{ state, events }`, `ranking`. State is immutable; `playTurn` returns a new state. The UI replays the returned `GameEvent`s as animations and log messages.
   - `rng.ts`: the `Rng` interface. Randomness is always injected (dice and Min Square). Tests use `fixedRng([...])` for exact rolls and `seededRng`.
   - `map.ts`: `parseMap(yamlText)` (YAML, zod schema, then `checkMapRules`). Throws `MapValidationError` listing every problem.
-  - `layout.ts`: zigzag grid coordinates. `setup.ts`: random/explicit character assignment.
+  - `layout.ts`: zigzag grid coordinates. `setup.ts`: the seat setup (`Seats`: one Human/AI/Empty slot per character), validation (`seatProblems`, 2–6 players, at least one human), `playersFromSeats`, `shuffleSeats`.
 - **`maps/starter-42.yaml`**: the map data (ladders, snakes, special squares). Maps are data, not code. The client imports it with `?raw` and calls `parseMap`; an invalid map shows an error screen instead of starting.
-- **`src/client/`**: Vite + Three.js client. `board.ts` (orthographic isometric scene, placeholder boxes, token tweens), `hud.ts` (side panel, dice, log), `screens.ts` (setup, result, map error), `controller.ts` (runs a game: waits for the human roll, auto-plays the AI, replays events in order), `main.ts` (wiring).
+- **`src/client/`**: Vite + Three.js client. `board.ts` (orthographic isometric scene, placeholder boxes, token tweens and per-square token spacing), `figureArt.ts` (the six characters drawn as SVG strings, cut out of a paper outline by an SVG filter) and `figures.ts` (SVG → canvas texture, cached and preloaded; a figure is a flat cylinder stand plus a camera-facing paper plane). The SVG is loaded as an `<img>`, so it must be strict XML (no duplicate attributes); `figureArt.test.ts` checks that, `hud.ts` (side panel, dice, log), `screens.ts` (setup, result, map error), `controller.ts` (runs a game: waits for the human roll, auto-plays the AI, replays events in order), `main.ts` (wiring).
 
 ## Rules that are easy to get wrong
 

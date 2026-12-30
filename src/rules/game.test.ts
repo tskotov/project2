@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, currentPlayer, playTurn, ranking } from './game.js';
 import { parseMap } from './map.js';
 import { fixedRng, seededRng } from './rng.js';
-import type { Character, GameEvent, GameState, MapDef, PlayerKind } from './types.js';
+import { CHARACTERS, type Character, type GameEvent, type GameState, type MapDef, type PlayerKind } from './types.js';
 
 const starter = parseMap(readFileSync(new URL('../../maps/starter-42.yaml', import.meta.url), 'utf8'));
 
@@ -277,6 +277,29 @@ describe('whole game simulation', () => {
       }
       expect(ranking(state)).toHaveLength(2);
       expect(state.players.every((p) => p.position >= 0 && p.position <= 42)).toBe(true);
+    }
+  }, 30_000);
+
+  it('works with 3 to 6 players, humans and AI mixed', () => {
+    const kinds: PlayerKind[] = ['human', 'ai', 'human', 'ai', 'human', 'human'];
+    for (let count = 3; count <= 6; count++) {
+      for (let seed = 1; seed <= 50; seed++) {
+        const rng = seededRng(seed);
+        let state = createGame(
+          starter,
+          CHARACTERS.slice(0, count).map((character, i) => ({ character, kind: kinds[i] as PlayerKind })),
+        );
+        let turns = 0;
+        while (!state.over) {
+          state = playTurn(state, rng).state;
+          turns += 1;
+          expect(turns).toBeLessThan(10_000);
+        }
+        expect(ranking(state)).toHaveLength(count);
+        expect(state.players.map((p) => p.place).sort()).toEqual(
+          Array.from({ length: count }, (_, i) => i + 1),
+        );
+      }
     }
   }, 30_000);
 });

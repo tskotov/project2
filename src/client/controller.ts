@@ -1,5 +1,4 @@
 import {
-  assignCharacters,
   createGame,
   currentPlayer,
   mathRng,
@@ -8,11 +7,11 @@ import {
   type GameEvent,
   type GameState,
   type MapDef,
+  type PlayerSetup,
   type Rng,
 } from '../rules/index.js';
 import { Board } from './board.js';
 import { Hud } from './hud.js';
-import type { SetupChoice } from './screens.js';
 
 const AI_THINK_MS = 700;
 const AFTER_TURN_MS = 250;
@@ -20,8 +19,9 @@ const RESULT_DELAY_MS = 900;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-function describe(event: GameEvent, human: Character): string | null {
-  const who = (c: Character): string => (c === human ? `${c} (you)` : c);
+/** `soleHuman` is set when exactly one human plays: that character is called "(you)". */
+function describe(event: GameEvent, soleHuman: Character | null): string | null {
+  const who = (c: Character): string => (c === soleHuman ? `${c} (you)` : c);
   switch (event.type) {
     case 'roll':
       return `${who(event.character)} rolled a ${event.value}.`;
@@ -49,8 +49,8 @@ function describe(event: GameEvent, human: Character): string | null {
 }
 
 export interface GameCallbacks {
-  /** Called when the game is over, with the final ranking. */
-  onGameOver(ranking: readonly Character[], human: Character): void;
+  /** Called when the game is over, with the final ranking (first place first). */
+  onGameOver(ranking: readonly PlayerSetup[]): void;
 }
 
 /** Runs one game: turns, AI, animations, and the side panel. */
@@ -59,29 +59,26 @@ export class GameController {
   readonly hud: Hud;
   private state: GameState;
   private stopped = false;
-  private readonly human: Character;
+  private readonly soleHuman: Character | null;
 
   constructor(
     boardContainer: HTMLElement,
     hudContainer: HTMLElement,
     map: MapDef,
-    choice: SetupChoice,
+    players: readonly PlayerSetup[],
     private readonly callbacks: GameCallbacks,
     private readonly rng: Rng = mathRng(),
   ) {
-    const { human, ai } = assignCharacters(choice.human, choice.ai, this.rng);
-    this.human = human;
-    this.state = createGame(map, [
-      { character: human, kind: 'human' },
-      { character: ai, kind: 'ai' },
-    ]);
+    this.state = createGame(map, players);
+    const humans = this.state.players.filter((p) => p.kind === 'human');
+    this.soleHuman = humans.length === 1 ? (humans[0]?.character ?? null) : null;
 
     this.board = new Board(boardContainer, map);
     this.board.setPlayers(this.state.players);
-    this.hud = new Hud(human);
+    this.hud = new Hud(this.soleHuman);
     hudContainer.replaceChildren(this.hud.root);
     this.hud.update(this.state.players, currentPlayer(this.state));
-    this.hud.log(`You are ${human}. The AI is ${ai}. Good luck!`, true);
+    this.hud.log(this.welcome(), true);
   }
 
   /** Plays the game until it is over, or until stop() is called. */
@@ -89,7 +86,7 @@ export class GameController {
     while (!this.state.over && !this.stopped) {
       const player = currentPlayer(this.state);
       if (player.kind === 'human') {
-        await this.hud.waitForRoll();
+        await this.hud.waitForRoll(player.character);
       } else {
         this.hud.setWaiting(player.character);
         await sleep(AI_THINK_MS);
@@ -111,8 +108,8 @@ export class GameController {
       await sleep(RESULT_DELAY_MS);
       const ranking = [...this.state.players]
         .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
-        .map((p) => p.character);
-      if (!this.stopped) this.callbacks.onGameOver(ranking, this.human);
+        .map((p) => ({ character: p.character, kind: p.kind }));
+      if (!this.stopped) this.callbacks.onGameOver(ranking);
     }
   }
 
@@ -122,8 +119,17 @@ export class GameController {
     this.board.dispose();
   }
 
+  private welcome(): string {
+    const humans = this.state.players.filter((p) => p.kind === 'human').map((p) => p.character);
+    const ais = this.state.players.filter((p) => p.kind === 'ai').map((p) => p.character);
+    const parts: string[] = [];
+    parts.push(this.soleHuman ? `You are ${this.soleHuman}.` : `Humans: ${humans.join(', ')}.`);
+    if (ais.length > 0) parts.push(`AI: ${ais.join(', ')}.`);
+    return `${parts.join(' ')} Good luck!`;
+  }
+
   private async play(event: GameEvent): Promise<void> {
-    const message = describe(event, this.human);
+    const message = describe(event, this.soleHuman);
     if (event.type === 'roll') {
       await this.hud.showRoll(event.value);
     }

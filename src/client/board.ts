@@ -1,10 +1,21 @@
 import * as THREE from 'three';
-import { cellOf, rowCount, type Character, type MapDef, type MoveReason } from '../rules/index.js';
+import { CHARACTERS, cellOf, rowCount, type Character, type MapDef, type MoveReason } from '../rules/index.js';
 import { CHARACTER_COLORS } from './characters.js';
+import { FIGURE_HEIGHT, FIGURE_WIDTH, figureTexture } from './figures.js';
 
 const TILE_TOP = 0.1;
 const HOP_MS = 220;
 const SLIDE_MS = 650;
+const SETTLE_MS = 200;
+
+/** Distance from the tile center to each token when several share a tile (tile = 1 x 1). */
+const RING_RADIUS = [0, 0, 0.27, 0.3, 0.33, 0.34, 0.37];
+
+/** Tokens get smaller when 3 or more share a tile, so they still fit. */
+function tokenScale(count: number): number {
+  if (count >= 5) return 0.68;
+  return count >= 3 ? 0.8 : 1;
+}
 
 const COLORS = {
   background: 0xdfe8f2,
@@ -31,6 +42,59 @@ function tween(ms: number, step: (t: number) => void): Promise<void> {
     };
     requestAnimationFrame(frame);
   });
+}
+
+/** Frees the GPU memory of every mesh below `root` (geometry, materials and textures). */
+function disposeTree(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if ('map' in material && material.map instanceof THREE.Texture) material.map.dispose();
+        material.dispose();
+      }
+    }
+  });
+}
+
+const STAND_RADIUS = 0.27;
+const STAND_HEIGHT = 0.07;
+
+/**
+ * A player figure: a flat round stand (wider than tall) in the character's color, with a paper
+ * cut-out of the character standing in it. The paper always faces the (fixed) camera.
+ */
+function createToken(character: Character): THREE.Group {
+  const token = new THREE.Group();
+
+  const stand = new THREE.Mesh(
+    new THREE.CylinderGeometry(STAND_RADIUS * 0.94, STAND_RADIUS, STAND_HEIGHT, 40),
+    new THREE.MeshLambertMaterial({ color: CHARACTER_COLORS[character] }),
+  );
+  stand.position.y = STAND_HEIGHT / 2;
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(STAND_RADIUS * 0.94, 0.012, 8, 40),
+    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = STAND_HEIGHT;
+
+  const paper = new THREE.Mesh(
+    new THREE.PlaneGeometry(FIGURE_WIDTH, FIGURE_HEIGHT),
+    new THREE.MeshBasicMaterial({
+      map: figureTexture(character),
+      side: THREE.DoubleSide,
+      alphaTest: 0.3,
+      alphaToCoverage: true,
+    }),
+  );
+  // The paper stands a little into the stand, and faces the camera (which looks along -x, -z).
+  paper.position.y = STAND_HEIGHT - 0.02 + FIGURE_HEIGHT / 2;
+  paper.rotation.y = Math.PI / 4;
+
+  token.add(stand, rim, paper);
+  return token;
 }
 
 function labelTexture(number: string, tag: string): THREE.CanvasTexture {
@@ -142,7 +206,8 @@ export class Board {
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   private readonly tokens = new Map<Character, THREE.Group>();
   private readonly resizeObserver: ResizeObserver;
-  private players: readonly Character[] = [];
+  /** The square each token stands on (a token that is moving has no entry). */
+  private readonly positions = new Map<Character, number>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -170,66 +235,116 @@ export class Board {
 
   /** Places one token per character at the given positions. */
   setPlayers(players: readonly { character: Character; position: number }[]): void {
-    for (const token of this.tokens.values()) this.scene.remove(token);
+    for (const token of this.tokens.values()) {
+      this.scene.remove(token);
+      disposeTree(token);
+    }
     this.tokens.clear();
-    this.players = players.map((p) => p.character);
+    this.positions.clear();
+    for (const { character, position } of players) this.positions.set(character, position);
     for (const { character, position } of players) {
-      const token = new THREE.Group();
-      const material = new THREE.MeshLambertMaterial({ color: CHARACTER_COLORS[character] });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.4, 16), material);
-      body.position.y = 0.2;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 16), material);
-      head.position.y = 0.55;
-      token.add(body, head);
-      token.position.copy(this.spot(character, position));
+      const token = createToken(character);
+      token.position.copy(this.spotAt(character, position));
+      token.scale.setScalar(tokenScale(this.occupants(character, position).length));
       this.tokens.set(character, token);
       this.scene.add(token);
     }
   }
 
-  /** Animates a token. Dice moves and Min Square hop square by square, the rest slide in an arc. */
+  /**
+   * Animates a token. Dice moves and Min Square hop square by square (over the centers of the
+   * squares in between), the rest slide in an arc. The token ends in its own spot on the
+   * target square, and the tokens left behind and the tokens already there make room.
+   */
   async moveToken(character: Character, from: number, to: number, reason: MoveReason): Promise<void> {
     const token = this.tokens.get(character);
     if (!token || from === to) return;
 
+    this.positions.delete(character);
+    void this.settle(from);
+
     if (reason === 'dice' || reason === 'min') {
       const step = to > from ? 1 : -1;
       for (let position = from; position !== to; position += step) {
-        const a = this.spot(character, position);
-        const b = this.spot(character, position + step);
-        await tween(HOP_MS, (t) => token.position.copy(arcPoint(a, b, t, 0.3)));
+        const next = position + step;
+        if (next === to) this.positions.set(character, to);
+        const last = next === to;
+        await this.glide(token, last ? this.spotAt(character, to) : worldOf(this.map, next), 0.3, character, last ? to : null);
       }
     } else {
-      const a = this.spot(character, from);
-      const b = this.spot(character, to);
+      this.positions.set(character, to);
       const height = reason === 'womp_womp' ? 2.2 : 0.8;
-      await tween(SLIDE_MS, (t) => token.position.copy(arcPoint(a, b, t, height)));
+      await this.glide(token, this.spotAt(character, to), height, character, to, SLIDE_MS);
     }
   }
 
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
-    this.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose();
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          if ('map' in material && material.map instanceof THREE.Texture) material.map.dispose();
-          material.dispose();
-        }
-      }
-    });
+    disposeTree(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
 
-  /** Where a token stands: the tile, shifted sideways so several tokens on one tile do not overlap. */
-  private spot(character: Character, position: number): THREE.Vector3 {
-    const index = this.players.indexOf(character);
-    const shift = (index - (this.players.length - 1) / 2) * 0.28;
+  /** The tokens on a square, in character order. `mover` is counted even if it is not there yet. */
+  private occupants(mover: Character, position: number): Character[] {
+    return CHARACTERS.filter((c) => c === mover || this.positions.get(c) === position);
+  }
+
+  /**
+   * Where a token stands on a square: exactly in the center when it is alone, otherwise on a
+   * ring around the center, spaced equally (in screen directions, so two tokens sit side by side).
+   */
+  private spotAt(character: Character, position: number): THREE.Vector3 {
+    const center = worldOf(this.map, position);
+    const list = this.occupants(character, position);
+    const n = list.length;
+    if (n <= 1) return center;
+    const angle = Math.PI + (list.indexOf(character) * 2 * Math.PI) / n;
+    const radius = RING_RADIUS[n] ?? 0.38;
     const screenRight = new THREE.Vector3(1, 0, -1).normalize();
-    return worldOf(this.map, position).add(screenRight.multiplyScalar(shift));
+    const towardCamera = new THREE.Vector3(1, 0, 1).normalize();
+    return center
+      .add(screenRight.multiplyScalar(Math.cos(angle) * radius))
+      .add(towardCamera.multiplyScalar(Math.sin(angle) * radius));
+  }
+
+  /** Moves a token to `target` in an arc, and resizes it for the number of tokens on `square`. */
+  private glide(
+    token: THREE.Group,
+    target: THREE.Vector3,
+    height: number,
+    character: Character,
+    square: number | null,
+    ms = HOP_MS,
+  ): Promise<void> {
+    const from = token.position.clone();
+    const scaleFrom = token.scale.x;
+    const scaleTo = square === null ? 1 : tokenScale(this.occupants(character, square).length);
+    // Everybody already on the target square makes room at the same time.
+    if (square !== null) void this.settle(square, character);
+    return tween(ms, (t) => {
+      token.position.copy(arcPoint(from, target, t, height));
+      token.scale.setScalar(scaleFrom + (scaleTo - scaleFrom) * t);
+    });
+  }
+
+  /** Re-spaces the tokens standing on a square (after one arrived or left). */
+  private async settle(position: number, except?: Character): Promise<void> {
+    await Promise.all(
+      CHARACTERS.filter((c) => c !== except && this.positions.get(c) === position).map((c) => {
+        const token = this.tokens.get(c);
+        if (!token) return Promise.resolve();
+        const from = token.position.clone();
+        const to = this.spotAt(c, position);
+        const scaleFrom = token.scale.x;
+        const scaleTo = tokenScale(this.occupants(c, position).length);
+        return tween(SETTLE_MS, (t) => {
+          token.position.lerpVectors(from, to, t);
+          token.scale.setScalar(scaleFrom + (scaleTo - scaleFrom) * t);
+        });
+      }),
+    );
   }
 
   private buildTiles(): void {
