@@ -555,3 +555,36 @@ button.primary,
   font-size: 14px;
   color: var(--muted);
 }
+
+/* ---- start menu ---- */
+
+.menu-title {
+  margin-bottom: 20px !important;
+  text-align: center;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  font-size: 18px;
+}
+
+.menu .soon {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.screen-box > .back {
+  width: 100%;
+  margin-top: 8px;
+}

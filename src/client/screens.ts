@@ -37,6 +37,37 @@ function panel(...children: HTMLElement[]): HTMLElement {
   return screen;
 }
 
+/** One entry of the start menu. Only Start Game works for now; the others are shown but disabled. */
+interface MenuEntry {
+  readonly label: string;
+  readonly enabled: boolean;
+}
+
+const MENU_ENTRIES: readonly MenuEntry[] = [
+  { label: 'Start Game', enabled: true },
+  { label: 'Character', enabled: false },
+  { label: 'Story Collection', enabled: false },
+  { label: 'Settings', enabled: false },
+];
+
+/** The start menu, the first thing the player sees. Start Game opens the game setup. */
+export function menuScreen(onStart: () => void): HTMLElement {
+  const list = el('div', 'menu');
+  for (const entry of MENU_ENTRIES) {
+    const button = el('button', entry.enabled ? 'primary' : undefined, entry.label);
+    button.type = 'button';
+    if (entry.enabled) {
+      button.addEventListener('click', onStart);
+    } else {
+      button.disabled = true;
+      button.title = 'Coming soon';
+      button.append(el('span', 'soon', 'Coming soon'));
+    }
+    list.append(button);
+  }
+  return panel(el('h1', 'menu-title', 'Snakes & Ladders'), list);
+}
+
 const SEAT_LABELS: Record<Seat, string> = { human: 'Human', ai: 'AI', empty: 'Empty' };
 const SEAT_ORDER: readonly Seat[] = ['human', 'ai', 'empty'];
 
@@ -44,7 +75,7 @@ const SEAT_ORDER: readonly Seat[] = ['human', 'ai', 'empty'];
  * Game setup, like in Heroes of Might and Magic III: each of the six characters is set to
  * Human, AI or Empty. Several humans share the screen and take turns (hot-seat).
  */
-export function setupScreen(initial: Seats, onStart: (seats: Seats) => void): HTMLElement {
+export function setupScreen(initial: Seats, onStart: (seats: Seats) => void, onBack: () => void): HTMLElement {
   let seats: Seats = initial;
 
   const rows = el('ul', 'seats');
@@ -54,6 +85,9 @@ export function setupScreen(initial: Seats, onStart: (seats: Seats) => void): HT
   start.addEventListener('click', () => {
     if (seatProblems(seats).length === 0) onStart(seats);
   });
+  const back = el('button', 'back', 'Back to menu');
+  back.type = 'button';
+  back.addEventListener('click', onBack);
   const random = el('button', undefined, 'Random');
   random.type = 'button';
   random.title = 'Give the same seats to random characters';
@@ -105,6 +139,7 @@ export function setupScreen(initial: Seats, onStart: (seats: Seats) => void): HT
     summary,
     problems,
     start,
+    back,
   );
 }
 
@@ -112,6 +147,7 @@ export function resultScreen(
   ranking: readonly PlayerSetup[],
   onPlayAgain: () => void,
   onChangeSetup: () => void,
+  onMenu: () => void,
 ): HTMLElement {
   const humans = ranking.filter((p) => p.kind === 'human').length;
   const label = (p: PlayerSetup): string =>
@@ -139,8 +175,10 @@ export function resultScreen(
   again.addEventListener('click', onPlayAgain);
   const change = el('button', undefined, 'Change players');
   change.addEventListener('click', onChangeSetup);
+  const menu = el('button', undefined, 'Main menu');
+  menu.addEventListener('click', onMenu);
   const buttons = el('div', 'buttons');
-  buttons.append(again, change);
+  buttons.append(again, change, menu);
 
   return panel(el('h1', undefined, title), list, buttons);
 }

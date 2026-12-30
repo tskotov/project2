@@ -3,7 +3,7 @@ import { MapValidationError, parseMap, playersFromSeats, type MapDef, type Seats
 import './style.css';
 import { GameController } from './controller.js';
 import { preloadFigures } from './figures.js';
-import { fullStashScreen, itemPickerScreen, mapErrorScreen, resultScreen, setupScreen } from './screens.js';
+import { fullStashScreen, itemPickerScreen, mapErrorScreen, menuScreen, resultScreen, setupScreen } from './screens.js';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('Missing #app element');
@@ -30,15 +30,26 @@ preloadFigures();
 
 let current: GameController | null = null;
 
+function showMenu(): void {
+  current?.stop();
+  current = null;
+  hudContainer.replaceChildren();
+  overlay.replaceChildren(menuScreen(showSetup));
+}
+
 function showSetup(): void {
   current?.stop();
   current = null;
   hudContainer.replaceChildren();
   overlay.replaceChildren(
-    setupScreen(seats, (picked) => {
-      seats = picked;
-      startGame();
-    }),
+    setupScreen(
+      seats,
+      (picked) => {
+        seats = picked;
+        startGame();
+      },
+      showMenu,
+    ),
   );
 }
 
@@ -47,7 +58,7 @@ function startGame(): void {
   overlay.replaceChildren();
   const game = new GameController(boardContainer, hudContainer, map, playersFromSeats(seats), {
     onGameOver(ranking) {
-      overlay.replaceChildren(resultScreen(ranking, startGame, showSetup));
+      overlay.replaceChildren(resultScreen(ranking, startGame, showSetup, showMenu));
     },
     chooseForFullStash(character, item, stash) {
       return new Promise((resolve) => {
@@ -74,4 +85,4 @@ function startGame(): void {
   void game.run();
 }
 
-showSetup();
+showMenu();

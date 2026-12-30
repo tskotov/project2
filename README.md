@@ -105,7 +105,7 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 - **Effects:** dice roll, explosion, fireworks, character movement, bells, teleportation, and so on. Each square type may have its own sound when a character stops on it.
 
 ### 9. Game menus
-- **Start menu:** Start Game, Character, Story Collection, Settings.
+- **Start menu:** Start Game, Character, Story Collection, Settings. It is the first screen when the game opens.
 - **Settings:**
   - Sound volume (+/−)
   - Music (on/off)
@@ -164,7 +164,7 @@ Not needed for the MVP. To be revisited after it.
 - **Graphics:** simple placeholders for the board (flat-colored squares) and the dice. No real 3D models or effects.
 - **Figures:** each player's figure is a flat round stand (wider than tall, in the character's color) with a paper cut-out of the character standing in it, like the cardboard figures of a board game. The six characters are drawn as anime-style teenagers (see *Character designs* below). The art is drawn in code (SVG) and is a first version that can be replaced by hand-made art later.
 - **Figures on a square:** a single figure stands exactly in the center of its square. When several figures share a square, they are spread out equally around the center, and the others make room when one arrives or leaves.
-- **Screens:** game setup → game → result screen (winner, "play again").
+- **Screens:** start menu → game setup → game → result screen (winner, "play again"). The start menu shows Start Game, Character, Story Collection and Settings. Only **Start Game** works (it opens the game setup); the other three are shown greyed out with "Coming soon". The game setup has a "Back to menu" button and the result screen a "Main menu" button.
 
 ### Out of scope
 - Online multiplayer (humans on different devices), accounts, ladder and ranking
@@ -263,7 +263,7 @@ Later, the same file can also hold per-map settings (for example the background 
 
 ### Done criteria
 The MVP is finished when:
-1. The game starts in a desktop browser with a setup screen where each character slot can be set to Human, AI, or Empty (2–6 players, at least one Human), with a Random button for the characters.
+1. The game opens in a desktop browser with a start menu (Start Game works, the other entries are disabled). Start Game opens a setup screen where each character slot can be set to Human, AI, or Empty (2–6 players, at least one Human), with a Random button for the characters.
 2. All players start at position 0 and take turns in character order.
 3. Each human, on their own turn (also when several humans share the screen), clicks the dice, sees the D6 result, and the token moves that many squares.
 4. AI players play their turns automatically.
