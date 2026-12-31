@@ -43,6 +43,8 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
     case 'roll':
       if (event.from) return `${who(event.character)} keeps the ${event.value} (rolled ${event.from.join(' and ')}).`;
       return `${who(event.character)} rolled a ${event.value}${event.sides === 6 ? '' : ` (D${event.sides})`}.`;
+    case 'reroll':
+      return `Reroll! ${who(event.character)} rolls again.`;
     case 'double_roll':
       return `${who(event.character)} rolls twice: ${event.values.join(' and ')}.`;
     case 'move':
@@ -400,7 +402,7 @@ export class GameController {
       await this.hud.showRoll(event.value, event.sides);
     }
     if (message) {
-      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_');
+      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_');
       this.hud.log(message, highlight);
     }
     if (event.type === 'mouse_stole') {
@@ -414,6 +416,9 @@ export class GameController {
     }
     if (event.type === 'item_used' && event.item === 'energy_shield') {
       await this.board.shieldUp(event.character);
+    }
+    if (event.type === 'reroll') {
+      this.board.rerollAt(event.square);
     }
     if (event.type === 'shield_down') {
       await this.board.shieldDown(event.character);

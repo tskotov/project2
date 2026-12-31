@@ -82,7 +82,13 @@ export function playTurn(state: GameState, rng: Rng, keep?: number): TurnResult 
   if (state.over) throw new Error('The game is over.');
 
   const { map } = state;
-  const scene: Scene = { map, players: state.players.map((p) => ({ ...p })), events: [] };
+  const scene: Scene = {
+    map,
+    players: state.players.map((p) => ({ ...p })),
+    events: [],
+    diceSides: state.turn.diceSides,
+    ownTurn: true,
+  };
   const player = scene.players[state.current];
   if (!player) throw new Error('Invalid game state: no current player');
 

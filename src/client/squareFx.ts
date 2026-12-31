@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SquareKind } from '../rules/index.js';
 import { TILE_TOP } from './boardConstants.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildMouse } from './mouseFx.js';
 import { rand } from './particles.js';
 import type { Theme } from './theme/index.js';
@@ -13,6 +14,7 @@ import { easeOut } from './threeUtils.js';
  * - Min Square: the arrow nudges backwards now and then.
  * - Start: the arrow bobs forward ("go!").
  * - Finish: a flag waves, the square glows gold and sparkles float up.
+ * - Reroll: a small die hops and tumbles every few seconds.
  * - Squares that are not working yet: a slow golden glow.
  * Plain squares, ladders and snakes are still.
  */
@@ -288,6 +290,90 @@ function finishIdle(host: IdleHost): Idle {
   };
 }
 
+// ---- Reroll: a small die hops and tumbles ----
+
+/** One face of a die: a wooden square with pips (1 to 6). */
+function dieFace(pips: number): THREE.CanvasTexture {
+  const layouts: Record<number, readonly (readonly [number, number])[]> = {
+    1: [[1, 1]],
+    2: [[0, 0], [2, 2]],
+    3: [[0, 0], [1, 1], [2, 2]],
+    4: [[0, 0], [2, 0], [0, 2], [2, 2]],
+    5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]],
+    6: [[0, 0], [0, 1], [0, 2], [2, 0], [2, 1], [2, 2]],
+  };
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#fbf6ea';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = '#d9cdb0';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 60, 60);
+    ctx.fillStyle = '#2a2233';
+    for (const [col, row] of layouts[pips] ?? []) {
+      ctx.beginPath();
+      ctx.arc(16 + col * 16, 16 + row * 16, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function rerollIdle(host: IdleHost): Idle {
+  const faces = [1, 2, 3, 4, 5, 6].map(dieFace);
+  const cube = new THREE.Mesh(
+    new RoundedBoxGeometry(0.17, 0.17, 0.17, 3, 0.025),
+    faces.map((map) => new THREE.MeshLambertMaterial({ map })),
+  );
+  const rest = TILE_TOP + 0.085;
+  const home = screenOffset(0, 0.36);
+  cube.position.set(home.x, rest, home.z);
+  cube.rotation.set(0.5, 0.6, 0.1);
+  shadowed(cube);
+  host.group.add(cube);
+
+  const HOP = 0.7;
+  const spin = new THREE.Vector3(rand(3, 5), rand(2, 4), rand(1, 3));
+  let wait = rand(0.5, 2.5);
+  let hop = -1; // seconds into the hop, or -1 while resting
+  return {
+    update(_time, dt) {
+      if (hop < 0) {
+        wait -= dt;
+        if (wait <= 0) {
+          hop = 0;
+          spin.set(rand(5, 9), rand(3, 7), rand(2, 5));
+        }
+        return;
+      }
+      hop += dt;
+      const t = Math.min(1, hop / HOP);
+      cube.position.y = rest + Math.sin(t * Math.PI) * 0.34;
+      cube.rotation.x += spin.x * dt * (1 - t * 0.5);
+      cube.rotation.y += spin.y * dt * (1 - t * 0.5);
+      cube.rotation.z += spin.z * dt * (1 - t * 0.5);
+      host.view.idleColor.set(0x6fe0a0);
+      host.view.idleGlow = 0.12 * Math.sin(t * Math.PI);
+      if (t >= 1) {
+        hop = -1;
+        wait = rand(2.5, 5);
+        cube.position.y = rest;
+        host.view.idleGlow = 0;
+      }
+    },
+    dispose() {
+      host.group.remove(cube);
+      cube.geometry.dispose();
+      for (const map of faces) map.dispose();
+    },
+  };
+}
+
 // ---- Squares that are not working yet ----
 
 function mysteryIdle(host: IdleHost): Idle {
@@ -312,6 +398,8 @@ export function createIdle(kind: SquareKind, host: IdleHost): Idle | null {
       return startIdle(host);
     case 'finish':
       return finishIdle(host);
+    case 'reroll':
+      return rerollIdle(host);
     case 'plain':
     case 'ladder':
     case 'snake':

@@ -15,6 +15,13 @@ export interface Scene {
   readonly map: MapDef;
   readonly players: Mutable<PlayerState>[];
   readonly events: GameEvent[];
+  /** The number of sides of the die rolled this turn (a Reroll rolls the same die). */
+  readonly diceSides: number;
+  /**
+   * Whether the players who arrive are taking their own turn. A Reroll only works then: a player pushed
+   * onto it by somebody else's item does not get a free roll in somebody else's turn.
+   */
+  readonly ownTurn: boolean;
 }
 
 type Effect =
@@ -65,6 +72,14 @@ function resolveEffect(
     case 'mice':
       stealItem(scene, player, rng);
       return null;
+    case 'reroll': {
+      if (!scene.ownTurn) return null;
+      scene.events.push({ type: 'reroll', character: player.character, square: player.position });
+      const value = rng.int(1, scene.diceSides);
+      scene.events.push({ type: 'roll', character: player.character, value, sides: scene.diceSides });
+      // Like any roll: reaching or passing the last square finishes.
+      return { to: Math.min(player.position + value, scene.map.squares), reason: 'dice' };
+    }
     default:
       return null;
   }

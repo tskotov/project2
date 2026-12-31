@@ -49,14 +49,14 @@ describe('map summary (the hint in the New Game window)', () => {
     const summary = summarizeMap(map);
     expect(summary.squares).toBe(42);
     expect(summary.size).toBe('7 × 6 zigzag');
-    expect(counts(map)).toEqual({ Ladder: 3, Snake: 4, 'Min Square': 2, 'Womp Womp': 1, 'Mice Square': 2 });
+    expect(counts(map)).toEqual({ Ladder: 3, Snake: 4, 'Min Square': 2, 'Womp Womp': 1, Reroll: 1, 'Mice Square': 2 });
   });
 
   it('lists everything on the Spiral', () => {
     const summary = summarizeMap(spiral);
     expect(summary.squares).toBe(49);
     expect(summary.size).toBe('7 × 7 spiral');
-    expect(counts(spiral)).toEqual({ 'Min Square': 8, 'Womp Womp': 1, 'Mice Square': 3 });
+    expect(counts(spiral)).toEqual({ 'Min Square': 8, 'Womp Womp': 1, Reroll: 2, 'Mice Square': 3 });
   });
 
   it('is worked out from the map, so it accounts for every ladder, snake and special square', () => {

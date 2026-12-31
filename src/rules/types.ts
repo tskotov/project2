@@ -121,6 +121,8 @@ export type GameEvent =
       /** For a Double Roll: the two rolls this one was kept from. Absent for a normal roll. */
       readonly from?: readonly number[];
     }
+  /** The player stopped on a Reroll square and rolls again (a `roll` event and the move follow). */
+  | { readonly type: 'reroll'; readonly character: Character; readonly square: number }
   /** A Double Roll rolled two dice. The player keeps one (see `playTurn`). */
   | { readonly type: 'double_roll'; readonly character: Character; readonly values: readonly number[]; readonly sides: number }
   | { readonly type: 'item_used'; readonly character: Character; readonly item: ItemId; readonly slot: number }

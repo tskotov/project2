@@ -64,6 +64,17 @@ const SNAKE = svg(
     `<path d="M44 44 L44 52 M44 52 L40 57 M44 52 L48 57" fill="none" stroke="#d6362b" stroke-width="2.6" stroke-linecap="round"/>`,
 );
 
+/** A die with a circle of arrows around it: roll again. */
+const REROLL = svg(
+  `<circle cx="50" cy="50" r="38" fill="#cfeacb" stroke="${INK}" stroke-width="4"/>` +
+    `<path d="M24 50 A26 26 0 0 1 70 32" fill="none" stroke="#2f9e57" stroke-width="7" stroke-linecap="round"/>` +
+    shape('M60 20 L78 31 L62 43Z', '#2f9e57', 3) +
+    `<path d="M76 50 A26 26 0 0 1 30 68" fill="none" stroke="#2f9e57" stroke-width="7" stroke-linecap="round"/>` +
+    shape('M40 80 L22 69 L38 57Z', '#2f9e57', 3) +
+    `<rect x="36" y="36" width="28" height="28" rx="6" fill="#ffffff" stroke="${INK}" stroke-width="3.2" transform="rotate(12 50 50)"/>` +
+    `<g transform="rotate(12 50 50)" fill="${INK}"><circle cx="43" cy="43" r="2.8"/><circle cx="57" cy="43" r="2.8"/><circle cx="50" cy="50" r="2.8"/><circle cx="43" cy="57" r="2.8"/><circle cx="57" cy="57" r="2.8"/></g>`,
+);
+
 /** A badge with a question mark: a square that is not working yet. */
 const MYSTERY = svg(
   `<circle cx="50" cy="50" r="38" fill="#e6c27a" stroke="${INK}" stroke-width="4"/>` +
@@ -88,7 +99,7 @@ export const WOODEN_EMBLEMS: Readonly<Record<SquareKind, string | null>> = {
   helper: MYSTERY,
   good_or_bad: MYSTERY,
   the_x: MYSTERY,
-  reroll: MYSTERY,
+  reroll: REROLL,
   tell_a_joke: MYSTERY,
   miss_a_turn: MYSTERY,
   swap_with_loser: MYSTERY,

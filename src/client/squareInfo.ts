@@ -31,6 +31,10 @@ export const SQUARE_INFO: Readonly<Record<SquareKind, (context: Context) => Squa
   }),
   min: () => ({ name: 'Min Square', text: 'Stop here and you are moved back 1 to 3 squares, picked at random.' }),
   womp_womp: () => ({ name: 'Womp Womp', text: 'Stop here and you are sent all the way back to the start.' }),
+  reroll: () => ({
+    name: 'Reroll',
+    text: 'Stop here during your own turn and you roll the dice again right away, and move on from here. (A cannon shot that pushes you here does not count.)',
+  }),
   mice: () => ({
     name: 'Mice Square',
     text: 'A cheeky mouse lives here. Stop on it and the mouse steals one of your items, picked at random. No items? The mouse leaves disappointed.',
@@ -52,7 +56,6 @@ export const SQUARE_INFO: Readonly<Record<SquareKind, (context: Context) => Squa
     name: 'The X',
     text: 'Coming soon: a random outcome, from a big step back to staying where you are. Nothing happens yet.',
   }),
-  reroll: () => ({ name: 'Reroll', text: 'Coming soon: you roll the dice again. Nothing happens yet.' }),
   tell_a_joke: () => ({
     name: 'Tell Me a Joke',
     text: 'Coming soon: you tell a joke and the others vote on it. Nothing happens yet.',

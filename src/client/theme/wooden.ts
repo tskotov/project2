@@ -20,6 +20,7 @@ const STAIN: Readonly<Partial<Record<SquareKind, number>>> = {
   min: 0xf0a95a,
   womp_womp: 0xb39ae0,
   mice: 0xbcc6d2,
+  reroll: 0x9ed9d0,
 };
 const STAIN_MYSTERY = 0xe8c37a;
 const PLAIN_LIGHT = 0xf3dfb4;

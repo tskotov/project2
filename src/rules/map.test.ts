@@ -41,6 +41,7 @@ describe('starter map file', () => {
       { square: 10, type: 'mice' },
       { square: 13, type: 'womp_womp' },
       { square: 18, type: 'min' },
+      { square: 27, type: 'reroll' },
       { square: 30, type: 'mice' },
       { square: 33, type: 'min' },
     ]);

@@ -88,7 +88,7 @@ describe('the wooden theme', () => {
   const emblems = THEMES.wooden.emblems;
 
   it('paints a picture on every square that does something', () => {
-    for (const kind of ['start', 'finish', 'ladder', 'snake', 'min', 'womp_womp', 'mice'] as const) {
+    for (const kind of ['start', 'finish', 'ladder', 'snake', 'min', 'womp_womp', 'mice', 'reroll'] as const) {
       expect(emblems[kind], kind).not.toBeNull();
     }
   });
@@ -98,7 +98,7 @@ describe('the wooden theme', () => {
   });
 
   it('shows a question mark on the squares that are not working yet', () => {
-    for (const kind of ['little_story', 'helper', 'good_or_bad', 'the_x', 'reroll', 'tell_a_joke', 'miss_a_turn', 'swap_with_loser'] as const) {
+    for (const kind of ['little_story', 'helper', 'good_or_bad', 'the_x', 'tell_a_joke', 'miss_a_turn', 'swap_with_loser'] as const) {
       expect(emblems[kind], kind).toBe(emblems.little_story);
     }
   });

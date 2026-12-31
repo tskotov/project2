@@ -317,6 +317,14 @@ export class Board {
     }
   }
 
+  /** A Reroll square triggers: the square dips, green sparks fly, and a ring ripples out. */
+  rerollAt(square: number): void {
+    this.squares.get(square)?.press(1);
+    const at = worldOf(this.map, square);
+    void debris(this.fx, at, 700, { colors: [0x6fe0a0, 0xffffff, 0xcfeacb], count: 12, power: 0.55, size: 0.5 });
+    this.ripple(at);
+  }
+
   /** A figure lands on (or hops over) a square: the square dips like a pressed key, and a little dust rises. */
   private landed(square: number, strength: number): void {
     this.squares.get(square)?.press(strength);

@@ -15,6 +15,7 @@ const TILE_COLOR: Readonly<Partial<Record<SquareKind, number>>> = {
   min: 0xf8c471,
   womp_womp: 0xc7a6e8,
   mice: 0xcfd6df,
+  reroll: 0xbfe9e2,
 };
 
 /** The short word written on a special square. */
@@ -23,6 +24,7 @@ const WORD: Readonly<Partial<Record<SquareKind, string>>> = {
   min: 'MIN',
   womp_womp: 'WOMP',
   mice: 'MICE',
+  reroll: 'REROLL',
 };
 
 function tileMaterial(kind: SquareKind, context: { readonly square: number; readonly even: boolean }): TileMaterial {

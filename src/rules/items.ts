@@ -155,7 +155,14 @@ function fireCannon(state: GameState, used: GameEvent, square: number, rng: Rng)
   const { map } = state;
   const shooter = state.players[state.current];
   if (!shooter) throw new Error('Invalid game state: no current player');
-  const scene: Scene = { map, players: state.players.map((p) => ({ ...p })), events: [used] };
+  // The players the shot pushes are not taking their turn: a Reroll square does not give them a free roll.
+  const scene: Scene = {
+    map,
+    players: state.players.map((p) => ({ ...p })),
+    events: [used],
+    diceSides: state.turn.diceSides,
+    ownTurn: false,
+  };
 
   const steps = rng.int(CANNON_MIN_STEPS, CANNON_MAX_STEPS);
   // Players on the square at the moment of the shot, in turn order. A player under an Energy Shield is not hit.

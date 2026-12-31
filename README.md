@@ -43,7 +43,7 @@ Every special square triggers when a player **stops on it**.
 | **The Helper** | Gives a **power-up** to the player who is closest to the start. If two or more players share the closest square, they all get the same power-up. |
 | **Good or Bad** | The player gets something good (50%) or something bad (50%). This is also where **special items** are obtained. |
 | **The X** | Random outcome: **−10 squares** (40%), **back to the start** (30%), **swap with the player closest to the start** (20%), or **stay on the same square** (10%). |
-| **Reroll** | The player rolls the dice again. |
+| **Reroll** | The player **rolls the dice again** right away, and moves on from that square. It works on the player's **own turn** (they stopped on it with a roll, or a ladder, snake or Min Square moved them onto it). It rolls the **same die as the rest of the turn** (a D8 after a Lucky Eight), as an ordinary single roll (not a Double Roll). It counts as one of the **10 chained effects** of a turn, and the new roll can land on another special square, even another Reroll. A player **pushed onto it by somebody else's item** (Timo's Cannon) does **not** get a free roll in somebody else's turn. Shown with a die and a circle of arrows, and a small wooden die that hops and tumbles on the square now and then. |
 | **Tell Me a Joke** | The player is shown the start of a joke (e.g. "What did the chick say to the egg? …"). Every *other* player gets a small screen asking "Did you like the joke?" with two options: "I like the joke" / "I don't like the joke". If **half or more** of the other players vote that they liked it, the player gets **+50 coins**. |
 | **Miss a Turn** | The player misses their next turn. |
 | **Swap with Loser** | The player swaps places with the player closest to the start. |
@@ -184,7 +184,7 @@ Not needed for the MVP. To be revisited after it.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
 - **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight** (every player starts with one), **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
-- **Special squares:** Min Square, 13 Womp Womp and the Mice Square only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
+- **Special squares:** Min Square, 13 Womp Womp, the Mice Square and the Reroll square only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).
 - **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
@@ -294,8 +294,8 @@ In both layouts the start is just before square 1, outside the grid.
 
 | Map | File | Squares | What is on it |
 |---|---|---|---|
-| **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares |
-| **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7, with walls | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39). The finish (49) is in the middle. |
+| **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares, 1 Reroll Square (27) |
+| **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7, with walls | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39), 2 Reroll Squares (21, 29). The finish (49) is in the middle. |
 
 **Design notes for the Spiral:** no Min Square has a special square in the 3 squares before it, so a Min Square never pushes a player onto another special square (the Mice Squares are 8, 24 and 39, the Womp Womp is 13). A test checks this and also that the map has exactly the squares listed above.
 

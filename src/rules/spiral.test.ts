@@ -25,11 +25,12 @@ describe('Spiral map', () => {
     expect(spiral.special.filter((s) => s.type === 'womp_womp')).toEqual([{ square: 13, type: 'womp_womp' }]);
   });
 
-  it('has 8 Min Squares and 3 Mice Squares, and nothing else', () => {
+  it('has 8 Min Squares, 3 Mice Squares and 2 Reroll Squares, and nothing else', () => {
     const count = (type: string): number => spiral.special.filter((s) => s.type === type).length;
     expect(count('min')).toBe(8);
     expect(count('mice')).toBe(3);
-    expect(spiral.special).toHaveLength(8 + 3 + 1);
+    expect(count('reroll')).toBe(2);
+    expect(spiral.special).toHaveLength(8 + 3 + 2 + 1);
   });
 
   it('never pushes a player from a Min Square onto another special square', () => {

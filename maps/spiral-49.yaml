@@ -16,7 +16,7 @@ layout:
 ladders: []
 snakes: []
 
-# Special squares: 1 Womp Womp (always on square 13), 8 Min Squares and 3 Mice Squares.
+# Special squares: 1 Womp Womp (always on square 13), 8 Min Squares, 3 Mice Squares and 2 Reroll Squares.
 # A Min Square moves a player back 1 to 3 squares, so none of the 3 squares before a Min Square
 # is a special square (a Min Square never pushes a player onto another special square).
 special:
@@ -25,8 +25,10 @@ special:
   - { square: 12, type: min }
   - { square: 13, type: womp_womp }
   - { square: 18, type: min }
+  - { square: 21, type: reroll }
   - { square: 24, type: mice }
   - { square: 28, type: min }
+  - { square: 29, type: reroll }
   - { square: 33, type: min }
   - { square: 37, type: min }
   - { square: 39, type: mice }

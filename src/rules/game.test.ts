@@ -144,7 +144,7 @@ describe('13 Womp Womp', () => {
 
 describe('special squares outside the MVP', () => {
   it('have no effect yet', () => {
-    const map = smallMap({ special: [{ square: 4, type: 'reroll' }] });
+    const map = smallMap({ special: [{ square: 4, type: 'helper' }] });
     const { state } = playTurn(twoPlayers(map), fixedRng([4]));
     expect(state.players[0]?.position).toBe(4);
   });
