@@ -14,7 +14,7 @@ import { CHARACTER_COLORS } from './characters.js';
 import { playCannonShot } from './cannonFx.js';
 import { itemImageUrl } from './itemArt.js';
 import { loadTexture, playMouseVisit } from './mouseFx.js';
-import { FIGURE_HEIGHT, FIGURE_WIDTH, figureTexture } from './figures.js';
+import { FIGURE_HEIGHT, figureTexture, figureWidth } from './figures.js';
 import { TILE_TOP } from './boardConstants.js';
 import { Props, debris, smoke } from './particles.js';
 import { SquareView, tileGeometry } from './squareView.js';
@@ -57,7 +57,7 @@ function createToken(character: Character): THREE.Group {
   rim.position.y = STAND_HEIGHT;
 
   const paper = new THREE.Mesh(
-    new THREE.PlaneGeometry(FIGURE_WIDTH, FIGURE_HEIGHT),
+    new THREE.PlaneGeometry(figureWidth(character), FIGURE_HEIGHT),
     new THREE.MeshBasicMaterial({
       map: figureTexture(character),
       side: THREE.DoubleSide,

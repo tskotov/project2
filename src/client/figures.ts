@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { CHARACTERS, type Character } from '../rules/index.js';
-import { FIGURE_VIEWBOX, HEAD_VIEW, figureSvg } from './figureArt.js';
+import { HEAD_VIEW, figureSvg, figureViewBox } from './figureArt.js';
 
 /** Size of a figure in the 3D world (a board square is 1 x 1). */
 export const FIGURE_HEIGHT = 1.4;
-export const FIGURE_WIDTH = (FIGURE_HEIGHT * FIGURE_VIEWBOX.width) / FIGURE_VIEWBOX.height;
+
+/** The width of a figure's paper in the 3D world (a figure with wings is wider). */
+export function figureWidth(character: Character): number {
+  const view = figureViewBox(character);
+  return (FIGURE_HEIGHT * view.width) / view.height;
+}
 
 const TEXTURE_SCALE = 3; // drawing pixels per SVG unit, so figures stay sharp on large screens
 
@@ -23,8 +28,9 @@ function entryOf(character: Character): Entry {
   if (existing) return existing;
 
   const canvas = document.createElement('canvas');
-  canvas.width = FIGURE_VIEWBOX.width * TEXTURE_SCALE;
-  canvas.height = FIGURE_VIEWBOX.height * TEXTURE_SCALE;
+  const view = figureViewBox(character);
+  canvas.width = view.width * TEXTURE_SCALE;
+  canvas.height = view.height * TEXTURE_SCALE;
   const entry: Entry = { canvas, loaded: false, waiting: [] };
   entries.set(character, entry);
 

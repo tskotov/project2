@@ -39,6 +39,11 @@ describe('playersFromSeats', () => {
     ]);
   });
 
+  it('does not offer Taras: he is switched off for now', () => {
+    expect([...CHARACTERS]).toEqual(['Lila', 'Luna', 'May', 'Jake', 'Alex', 'Zoro']);
+    expect(CHARACTERS as readonly string[]).not.toContain('Taras');
+  });
+
   it('allows 1 human + 5 AI (6 players)', () => {
     const players = playersFromSeats(
       seats({ Lila: 'ai', Luna: 'ai', May: 'ai', Jake: 'ai', Alex: 'human', Zoro: 'ai' }),

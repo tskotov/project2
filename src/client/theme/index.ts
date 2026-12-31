@@ -1,8 +1,8 @@
 import { classicTheme } from './classic.js';
-import { THEME_IDS, type Theme, type ThemeId } from './types.js';
+import { FACE_UNITS, THEME_IDS, type Theme, type ThemeId } from './types.js';
 import { woodenTheme } from './wooden.js';
 
-export { THEME_IDS };
+export { FACE_UNITS, THEME_IDS };
 export type { BoardExtents, SquareFace, Theme, ThemeId, TileMaterial } from './types.js';
 
 /**

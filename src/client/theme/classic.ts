@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SquareKind } from '../../rules/index.js';
-import type { SquareFace, Theme, TileMaterial } from './types.js';
+import { FACE_UNITS, type SquareFace, type Theme, type TileMaterial } from './types.js';
 
 /**
  * The first look of the game, kept as a theme: flat, plain-colored tiles with the number written on them,
@@ -33,15 +33,21 @@ function tileMaterial(kind: SquareKind, context: { readonly square: number; read
 function paintFace(ctx: CanvasRenderingContext2D, size: number, face: SquareFace): void {
   ctx.clearRect(0, 0, size, size);
   const word = face.tag || WORD[face.kind] || '';
-  const k = size / 128;
+  // The sizes were made for a picture of 0.9 tile units drawn on 128 pixels.
+  const k = (size / 128) * (0.9 / FACE_UNITS);
+  const middle = size / 2;
   ctx.fillStyle = '#3a3a3a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `bold ${(word ? 46 : 40) * k}px system-ui, sans-serif`;
-  ctx.fillText(face.number === 0 ? 'START' : String(face.number), size / 2, (word ? 48 : 64) * k);
+  // The finish has no number, just the word.
+  const text = face.kind === 'finish' ? '' : face.number === 0 ? 'START' : String(face.number);
+  if (text) {
+    ctx.font = `bold ${(word ? 46 : 40) * k}px system-ui, sans-serif`;
+    ctx.fillText(text, middle, middle + ((word ? 48 : 64) - 64) * k);
+  }
   if (word) {
     ctx.font = `bold ${24 * k}px system-ui, sans-serif`;
-    ctx.fillText(word, size / 2, 94 * k);
+    ctx.fillText(word, middle, middle + ((text ? 94 : 64) - 64) * k);
   }
 }
 

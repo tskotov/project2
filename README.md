@@ -23,7 +23,7 @@ The game goes beyond the classic: different maps, lots of visual effects, and in
 
 ### 2. Players
 - 2 to 6 players.
-- Six characters: **Lila, Luna, May, Jake, Alex, Zoro**.
+- Six characters: **Lila, Luna, May, Jake, Alex, Zoro**. (A seventh, **Taras**, is drawn but switched off for now, see *Character designs*.)
 
 ### 3. Movement
 - The player clicks the dice. The number rolled is how many squares the character moves.
@@ -216,6 +216,8 @@ A first version, to be reviewed. Each character keeps the color used for the sta
 
 The genders and looks are only a proposal: the characters are cosmetic and can be changed freely.
 
+**Taras (switched off for now).** A seventh character, a winged **arbiter** (a radiant guardian in the spirit of a holy judge-knight, but an original design): silver-white hair, golden eyes, a golden halo, big white and blue-grey wings with gold tips, white armor with gold trim and a golden sun on the chest, a navy tabard, and a glowing sword. The first version was thought to **look too feminine**, so he is **not in the game yet**: he cannot be picked, and the game still has six characters and 2 to 6 players. His drawing is kept in the code (`DISABLED_LOOKS` in `figureArt.ts`) and is tested, and the note at `CHARACTERS` in `rules/types.ts` says how to turn him on. He is to be redesigned (for example a more masculine face and build, shorter hair without the long locks) before he is turned on.
+
 ### Map file
 Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml` and is called **Map 42** (its `name`). Every `.yaml` file in the `maps` folder is offered in the New Game window, sorted by `name`, so a new map is just a new file (with its own `id` and `name`).
 
@@ -302,7 +304,7 @@ Later, the same file can also hold per-map settings (for example the background 
 
 How the squares and the board look is decided by a **theme**, so new styles can be added without touching the game.
 
-**Wooden board game (the default):** the squares are wooden tiles with visible grain, stained a color for the special squares (green ladder, red snake, orange Min Square, purple Womp Womp, grey Mice Square, gold Finish). They sit in a wooden tray (with a rim) on a wooden table, lit by warm light with soft shadows. The number is burned into the wood, and every special square has a hand-painted picture:
+**Wooden board game (the default):** the squares are wooden tiles with visible grain, stained a color for the special squares (green ladder, red snake, orange Min Square, purple Womp Womp, grey Mice Square, gold Finish). They sit in a wooden tray (with a rim) on a wooden table, lit by warm light with soft shadows. The numbers are plain burned-in text, and every special square has a hand-painted picture:
 
 | Square | Picture |
 |---|---|
@@ -313,6 +315,13 @@ How the squares and the board look is decided by a **theme**, so new styles can 
 | Womp Womp | a sad purple face |
 | Mice Square | a mouse hole, and a wedge of cheese |
 | Squares that are not working yet | a question mark |
+
+**Where the numbers go (wooden theme):**
+- A **plain square** has its number big, in the middle.
+- Every **other square** has a picture in the middle, and its number is in the **same place on all of them**: a little way in from the corner nearest the camera (so a figure standing in the middle does not hide it, and the low walls of a spiral do not cut into the digits).
+- Where a **ladder or snake leads** ("▲ 15", "▼ 21") is written at the left corner of its square.
+- The **Finish has no number** (it is the end). The **Start** has the word START under its arrow.
+- The picture on a square is wider than the tile (`FACE_UNITS` in `theme/types.ts`), so that it reaches the corners of the diamond the tile makes on screen. A theme places text with that in mind: a point is inside the tile when |right| + |up| is at most 0.66 tile units.
 
 On a spiral map the walls are dark wood with a light top rail.
 

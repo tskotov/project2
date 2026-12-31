@@ -309,7 +309,7 @@ button.primary,
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 5px 0;
+  padding: 2px 0;
 }
 
 .seat-name {
@@ -601,11 +601,17 @@ button.primary,
 .screen.modal .screen-box {
   max-height: 94vh;
   overflow-y: auto;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.screen.modal .seats-heading button {
+  padding: 4px 12px;
 }
 
 .head {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   flex: none;
   border: 3px solid var(--line);
   border-radius: 50%;
@@ -774,4 +780,22 @@ button.key {
 
 .screen-box.confirm .buttons {
   margin-top: 16px;
+}
+
+/* The New Game window has to fit seven players on a small screen. */
+.screen.modal .screen-box h2 {
+  margin-top: 12px;
+  margin-bottom: 6px;
+}
+
+.screen.modal .seat-problems {
+  margin-top: 0;
+}
+
+.screen.modal .screen-box > .primary {
+  margin-top: 10px;
+}
+
+.screen.modal .screen-box > .back {
+  margin-top: 6px;
 }

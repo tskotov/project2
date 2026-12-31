@@ -1,4 +1,9 @@
-/** Playable characters, in the fixed turn order. */
+/**
+ * Playable characters, in the fixed turn order.
+ * Taras is drawn (see `DISABLED_LOOKS` in `client/figureArt.ts`) but switched off for now. To turn him
+ * on: add 'Taras' at the end of this list, give him a stand color in `client/characters.ts`, move his
+ * look into `LOOKS` in `client/figureArt.ts`, and add him to the default seats in `client/main.ts`.
+ */
 export const CHARACTERS = ['Lila', 'Luna', 'May', 'Jake', 'Alex', 'Zoro'] as const;
 export type Character = (typeof CHARACTERS)[number];
 

@@ -9,6 +9,14 @@ import type { SquareKind } from '../../rules/index.js';
 export const THEME_IDS = ['wooden', 'classic'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
+/**
+ * How many tile units the picture on a square covers, across. A tile is a square seen as a diamond, and
+ * the picture is a square turned to face the camera, so it has to be wider than the tile (about 1.33
+ * units) to reach the corners of the diamond. A point on it is (right, up) from the middle of the tile,
+ * in tile units: it is inside the tile when |right| + |up| is at most 0.66.
+ */
+export const FACE_UNITS = 1.34;
+
 /** What the top of a square shows. */
 export interface SquareFace {
   readonly kind: SquareKind;
@@ -88,7 +96,7 @@ export interface Theme {
    * kind of square cannot be added without deciding how it looks in every theme.
    */
   readonly emblems: Readonly<Record<SquareKind, string | null>>;
-  /** Paints the top of a square (number, emblem, text) on a transparent canvas of `size` x `size`. */
+  /** Paints the top of a square (number, emblem, text) on a transparent canvas of `size` x `size`, which covers `FACE_UNITS` tile units. */
   paintFace(ctx: CanvasRenderingContext2D, size: number, face: SquareFace, emblem: CanvasImageSource | null): void;
 
   /** What the squares sit on (a wooden tray and a table, for example), or nothing. `margin` is how far it reaches past the squares. */

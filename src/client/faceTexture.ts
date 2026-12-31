@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SquareFace, Theme } from './theme/index.js';
 
 /** The size, in pixels, of the picture painted on the top of a square. */
-export const FACE_SIZE = 320;
+export const FACE_SIZE = 448;
 
 /** Emblem pictures (SVG drawings), loaded once. `null` while loading. */
 const images = new Map<string, HTMLImageElement | null>();

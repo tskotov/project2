@@ -17,7 +17,7 @@ export function countSeats(seats: Seats, kind: Seat): number {
 
 /**
  * Lists the problems with a seat setup (empty list = the game can start):
- * 2 to 6 players, and at least one human.
+ * 2 to 6 players (one per character), and at least one human.
  */
 export function seatProblems(seats: Seats): string[] {
   const problems: string[] = [];

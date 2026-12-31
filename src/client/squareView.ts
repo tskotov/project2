@@ -4,7 +4,7 @@ import type { SquareKind } from '../rules/index.js';
 import { TILE_TOP } from './boardConstants.js';
 import { createFaceTexture } from './faceTexture.js';
 import { createIdle, type Idle } from './squareFx.js';
-import type { SquareFace, Theme, TileMaterial } from './theme/index.js';
+import { FACE_UNITS, type SquareFace, type Theme, type TileMaterial } from './theme/index.js';
 
 /** How high a square lifts when the mouse is over it (and nobody stands on it). */
 const HOVER_LIFT = 0.05;
@@ -80,7 +80,7 @@ export class SquareView {
 
     // The picture lies on top of the tile, turned to face the camera (the camera looks along -x, -z).
     this.decal = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.9, 0.9),
+      new THREE.PlaneGeometry(FACE_UNITS, FACE_UNITS),
       new THREE.MeshLambertMaterial({
         map: createFaceTexture(theme, options.face),
         transparent: true,

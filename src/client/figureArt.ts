@@ -1,7 +1,7 @@
 import type { Character } from '../rules/index.js';
 
 /**
- * Placeholder-free character art, drawn in code as SVG: six anime-style teenagers.
+ * Placeholder-free character art, drawn in code as SVG: seven anime-style characters.
  * Each figure is a 200 x 400 drawing that is printed on a cut-out "paper" standee
  * (the paper outline is added around the drawing by an SVG filter, see `figureSvg`).
  *
@@ -158,7 +158,7 @@ interface Hair {
   light: string;
 }
 
-// ---- the six characters -----------------------------------------------------------------------
+// ---- the characters -----------------------------------------------------------------------
 
 interface Look {
   /** Behind everything (long hair, ponytails, a sword on the back). */
@@ -437,6 +437,163 @@ function zoro(): Look {
   };
 }
 
+// ---- Taras: a winged arbiter -------------------------------------------------------------------
+
+const round = (v: number): number => Math.round(v * 10) / 10;
+
+/**
+ * One feather: a pointed blade from a base point to a tip. `bulge` bends the two edges outwards
+ * and `half` is half the width at the base.
+ */
+function feather(bx: number, by: number, tx: number, ty: number, bulge: number, half: number, fill: string, stroke = true): string {
+  const dx = tx - bx;
+  const dy = ty - by;
+  const length = Math.hypot(dx, dy);
+  const nx = -dy / length;
+  const ny = dx / length;
+  const mx = (bx + tx) / 2;
+  const my = (by + ty) / 2;
+  const d =
+    `M${round(bx + nx * half)} ${round(by + ny * half)} ` +
+    `Q${round(mx + nx * bulge)} ${round(my + ny * bulge)} ${round(tx)} ${round(ty)} ` +
+    `Q${round(mx - nx * bulge)} ${round(my - ny * bulge)} ${round(bx - nx * half)} ${round(by - ny * half)}Z`;
+  return stroke ? path(d, fill, 1.7) : `<path d="${d}" fill="${fill}"/>`;
+}
+
+/** Where the tips of the feathers of the left wing are, from the top down. The wing is raised, like an angel about to take off. */
+const WING_TIPS: readonly (readonly [number, number])[] = [
+  [58, 14],
+  [34, 32],
+  [14, 62],
+  [2, 98],
+  [4, 136],
+  [16, 170],
+  [36, 200],
+];
+
+/** The left wing, in three rows of feathers: long blue-grey ones at the back, pale ones, and short white ones in front. Gold tips. */
+function leftWing(): string {
+  const bx = 82;
+  const by = 172;
+  const row = (scale: number, drop: number, bulge: number, half: number, fill: string): string =>
+    WING_TIPS.map(([tx, ty]) =>
+      feather(bx, by, bx + (tx - bx) * scale, by + (ty - by) * scale + drop, bulge, half, fill),
+    ).join('');
+  const tips = WING_TIPS.map(([tx, ty]) => {
+    const px = bx + (tx - bx) * 0.8;
+    const py = by + (ty - by) * 0.8;
+    return feather(px, py, tx, ty, 4.4, 6, '#e8b93d', false);
+  }).join('');
+  const shafts = WING_TIPS.map(([tx, ty]) =>
+    line(`M${bx} ${by} L${round(bx + (tx - bx) * 0.7)} ${round(by + (ty - by) * 0.7 + 4)}`, '#c9c3b6', 1.8, 0.9),
+  ).join('');
+  return (
+    row(1, 0, 19, 14, '#b9c6e4') +
+    tips +
+    row(0.8, 4, 17, 13, '#e6ecf9') +
+    row(0.58, 8, 13, 12, '#fbf9f4') +
+    shafts
+  );
+}
+
+function taras(): Look {
+  const hair: Hair = { base: '#eef2fb', dark: '#aebad6', light: '#ffffff' };
+  const skin = '#ffe6d3';
+  const skinDark = '#f2c7ad';
+  const white = '#f6f3ec';
+  const gold = '#e5b53a';
+  const goldDark = '#b98a1e';
+  const goldLight = '#ffe58f';
+  const navy = '#2b3a6b';
+
+  // Wings go behind everything.
+  const back = leftWing() + mirror(leftWing());
+
+  const bottom =
+    limb('M88 244 L88 358', navy, 22) +
+    limb('M112 244 L112 358', navy, 22) +
+    // Armored shins and golden knees.
+    limb('M88 300 L88 350', white, 22) +
+    limb('M112 300 L112 350', white, 22) +
+    circle(88, 298, 9.5, gold) +
+    circle(112, 298, 9.5, gold) +
+    line('M78 340 L98 340 M102 340 L122 340', gold, 4) +
+    line('M82 296 Q88 290 94 296 M106 296 Q112 290 118 296', goldLight, 2.2, 0.9) +
+    shoes('#f6f3ec', goldDark);
+
+  // The golden sun on the chest: a disc with eight rays.
+  const rays = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+    return line(
+      `M${round(100 + Math.cos(a) * 11)} ${round(204 + Math.sin(a) * 11)} L${round(100 + Math.cos(a) * 17)} ${round(204 + Math.sin(a) * 17)}`,
+      gold,
+      3,
+    );
+  }).join('');
+  const tabard =
+    path('M85 242 L115 242 L120 306 L100 296 L80 306Z', navy) +
+    line('M85 246 L81 300 M115 246 L119 300', gold, 2.6) +
+    line('M100 248 L100 288', goldDark, 2, 0.7);
+  const pauldron = (): string =>
+    path('M50 170 Q62 148 84 160 L80 184 Q60 190 50 170Z', gold) +
+    line('M54 168 Q64 154 80 163', goldLight, 3, 0.9) +
+    line('M56 176 Q66 182 78 178', goldDark, 2.4, 0.8);
+  const top =
+    arms({ sleeve: white, skin, long: true, cuff: gold, stripe: goldLight }) +
+    path(TORSO, white) +
+    // Gold trim: collar, sides and belt.
+    line('M82 166 Q100 180 118 166', gold, 4.5) +
+    line('M74 176 L76 238 M126 176 L124 238', goldLight, 2.4, 0.8) +
+    line('M74 240 L126 240', gold, 6) +
+    circle(100, 240, 5.4, goldLight) +
+    circle(100, 204, 9, gold) +
+    circle(100, 204, 5, goldLight, false) +
+    rays +
+    tabard +
+    pauldron() +
+    mirror(pauldron());
+
+  // Short silver hair, swept up, with two long locks that frame the face.
+  const fringe = path(
+    `${polyline([[55, 104], [50, 72], [62, 54], [80, 42], [100, 36], [120, 42], [138, 54], [150, 72], [145, 104]])} L141 118 L137 96 L128 104 L122 84 L112 98 L100 80 L88 98 L78 84 L72 104 L63 96 L59 118Z`,
+    hair.base,
+  );
+  const shade = soft('M56 100 C52 78 62 58 80 46 C66 62 62 80 64 104Z', hair.dark, 0.45);
+  const shine = line('M74 52 Q100 40 128 54', hair.light, 4.5, 0.8);
+  const lock = (): string =>
+    path('M57 88 C48 112 47 142 56 172 C64 152 64 124 62 100Z', hair.base) +
+    line('M56 110 C52 130 53 150 57 166', hair.dark, 2.2, 0.7);
+  const ahoge = path('M104 38 C102 24 112 18 118 24 C110 24 108 32 112 40Z', hair.base);
+
+  // A golden halo floating above the head, and a glowing sword held upright.
+  const halo =
+    `<ellipse cx="100" cy="24" rx="34" ry="8" fill="none" stroke="${INK}" stroke-width="9"/>` +
+    `<ellipse cx="100" cy="24" rx="34" ry="8" fill="none" stroke="${gold}" stroke-width="5"/>` +
+    `<ellipse cx="100" cy="22.4" rx="34" ry="8" fill="none" stroke="${goldLight}" stroke-width="1.6" opacity="0.9"/>`;
+  const sword =
+    ellipse(144, 150, 22, 108, '#bfe8ff', 0.28) +
+    ellipse(144, 150, 12, 100, '#ffffff', 0.25) +
+    path('M137 238 L144 70 L151 238Z', '#eaf8ff', 2.4) +
+    line('M144 232 L144 92', '#8fd0f2', 3, 0.9) +
+    line('M140 232 L143 100', '#ffffff', 1.6, 0.9) +
+    path('M130 236 L158 236 L156 244 L132 244Z', gold, 2.2) +
+    circle(130, 240, 3.2, goldLight) +
+    circle(158, 240, 3.2, goldLight) +
+    limb('M144 244 L144 262', '#7a4a1a', 6) +
+    circle(144, 268, 4.4, gold) +
+    // The hand closes around the grip.
+    circle(143, 252, 8, skin);
+
+  return {
+    back,
+    bottom,
+    top,
+    face: { skin, skinDark, iris: '#f2b01f', irisDark: '#8a5a08', brow: hair.dark, mouth: 'calm', eyeHeight: 0.92 },
+    hair: fringe + shade + shine + lock() + mirror(lock()) + ahoge,
+    extra: halo + sword,
+  };
+}
+
 const LOOKS: Record<Character, () => Look> = {
   Lila: lila,
   Luna: luna,
@@ -445,6 +602,14 @@ const LOOKS: Record<Character, () => Look> = {
   Alex: alex,
   Zoro: zoro,
 };
+
+/**
+ * Characters that are drawn but switched off for now (not in `CHARACTERS`, so they cannot be picked or
+ * play). Taras is the winged arbiter: the first version was thought to look too feminine, so it waits
+ * to be redesigned. To turn a character on, see the note at `CHARACTERS` in `rules/types.ts`.
+ */
+export const DISABLED_LOOKS = { Taras: taras } as const;
+export type DisabledCharacter = keyof typeof DISABLED_LOOKS;
 
 /** The paper the figure is printed on, and its edge. */
 const PAPER = '#fbf3df';
@@ -462,14 +627,31 @@ export interface FigureView {
   readonly height: number;
 }
 
-const FULL_VIEW: FigureView = { x: 0, y: 0, ...FIGURE_VIEWBOX };
+/**
+ * Characters whose drawing is wider than the usual 200 units (wings, for example). The drawing stays
+ * centered on x = 100, so the extra room is added on both sides.
+ */
+const WIDE_FIGURES: Readonly<Record<string, number>> = { Taras: 280 };
+
+/** The whole drawing of a character: 200 x 400 units, or wider for a character with wings. */
+export function figureViewBox(character: Character | DisabledCharacter): FigureView {
+  const width = WIDE_FIGURES[character] ?? FIGURE_VIEWBOX.width;
+  return { x: (FIGURE_VIEWBOX.width - width) / 2, y: 0, width, height: FIGURE_VIEWBOX.height };
+}
 
 /** Just the head and hair, for the round portraits next to a character's name. */
 export const HEAD_VIEW: FigureView = { x: 30, y: 22, width: 140, height: 140 };
 
-export function figureSvg(character: Character, view: FigureView = FULL_VIEW): string {
-  const look = LOOKS[character]();
-  const { width } = FIGURE_VIEWBOX;
+export function figureSvg(character: Character, view: FigureView = figureViewBox(character)): string {
+  return render(LOOKS[character](), view);
+}
+
+/** The picture of a character that is switched off (for previews and tests). */
+export function disabledFigureSvg(character: DisabledCharacter, view: FigureView = figureViewBox(character)): string {
+  return render(DISABLED_LOOKS[character](), view);
+}
+
+function render(look: Look, view: FigureView): string {
   const drawing = look.back + look.bottom + look.top + head(look.face) + look.hair + look.extra;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view.x} ${view.y} ${view.width} ${view.height}" width="${view.width}" height="${view.height}">` +
@@ -485,7 +667,7 @@ export function figureSvg(character: Character, view: FigureView = FULL_VIEW): s
     `<feComposite in="paperColor" in2="shape" operator="in" result="sheet"/>` +
     `<feMerge><feMergeNode in="edge"/><feMergeNode in="sheet"/><feMergeNode in="SourceGraphic"/></feMerge>` +
     `</filter>` +
-    `<clipPath id="cut"><rect x="0" y="0" width="${width}" height="392"/></clipPath>` +
+    `<clipPath id="cut"><rect x="-500" y="0" width="1200" height="392"/></clipPath>` +
     `</defs>` +
     `<g clip-path="url(#cut)"><g filter="url(#paper)">${drawing}</g></g>` +
     `</svg>`

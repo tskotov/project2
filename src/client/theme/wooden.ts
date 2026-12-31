@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { SquareKind } from '../../rules/index.js';
 import { woodTexture } from './woodTexture.js';
 import { WOODEN_EMBLEMS } from './woodenEmblems.js';
-import type { BoardExtents, SquareFace, Theme, TileMaterial } from './types.js';
+import { FACE_UNITS, type BoardExtents, type SquareFace, type Theme, type TileMaterial } from './types.js';
 
 /**
  * The wooden board-game look: wooden tiles with visible grain (stained in a color for the special
@@ -49,22 +49,48 @@ function burn(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
   ctx.fillText(text, x, y);
 }
 
+/**
+ * Paints the top of a square, in plain burned text. A plain square has its number big in the middle. Every
+ * other square has a picture in the middle, and its number is in the same place on all of them, near the
+ * corner of the diamond nearest the camera (a figure standing in the middle does not hide it). Where a
+ * ladder or snake leads is written at the left corner. The finish has no number (it is the end), and the
+ * start has the word START under its arrow.
+ */
 function paintFace(ctx: CanvasRenderingContext2D, size: number, face: SquareFace, emblem: CanvasImageSource | null): void {
   ctx.clearRect(0, 0, size, size);
-  const hasTag = face.tag !== '';
+  const unit = size / FACE_UNITS; // pixels per tile unit
+  /** The canvas position of a point `right` and `up` from the middle of the tile. */
+  const at = (right: number, up: number): [number, number] => [size / 2 + right * unit, size / 2 - up * unit];
+  const isStart = face.number === 0;
+  const isFinish = face.kind === 'finish';
+
   if (emblem) {
-    const picture = size * (hasTag ? 0.5 : 0.62);
+    const picture = unit * (isFinish ? 0.56 : 0.46);
+    const [x, y] = at(0, isStart ? 0.1 : 0.02);
     ctx.save();
     ctx.shadowColor = 'rgba(40, 20, 5, 0.38)';
-    ctx.shadowBlur = size * 0.03;
-    ctx.shadowOffsetY = size * 0.018;
-    ctx.drawImage(emblem, (size - picture) / 2, size * (hasTag ? 0.46 : 0.52) - picture / 2, picture, picture);
+    ctx.shadowBlur = size * 0.02;
+    ctx.shadowOffsetY = size * 0.012;
+    ctx.drawImage(emblem, x - picture / 2, y - picture / 2, picture, picture);
     ctx.restore();
   }
-  if (face.number === 0) burn(ctx, 'START', size * 0.07, size * 0.06, size * 0.15, 'left', 'top');
-  else if (face.kind === 'plain') burn(ctx, String(face.number), size / 2, size / 2, size * 0.3, 'center', 'middle');
-  else burn(ctx, String(face.number), size * 0.06, size * 0.035, size * 0.25, 'left', 'top');
-  if (hasTag) burn(ctx, face.tag, size / 2, size * 0.95, size * 0.15, 'center', 'bottom');
+  if (isStart) {
+    const [x, y] = at(0, -0.3);
+    burn(ctx, 'START', x, y, unit * 0.14, 'center', 'middle');
+  } else if (face.kind === 'plain') {
+    // A plain square has nothing else on it: its number is big, right in the middle.
+    const [x, y] = at(0, 0);
+    burn(ctx, String(face.number), x, y, unit * 0.27, 'center', 'middle');
+  } else if (!isFinish) {
+    // Other squares have a picture in the middle, so the number goes a little way in from the front corner
+    // (not in the corner itself, so the low walls of a spiral map do not cut into the digits).
+    const [x, y] = at(0, -0.32);
+    burn(ctx, String(face.number), x, y, unit * 0.22, 'center', 'middle');
+  }
+  if (face.tag !== '') {
+    const [x, y] = at(-0.4, 0);
+    burn(ctx, face.tag, x, y, unit * 0.13, 'center', 'middle');
+  }
 }
 
 function tileMaterial(kind: SquareKind, context: { readonly square: number; readonly even: boolean }): TileMaterial {

@@ -298,7 +298,7 @@ export interface GameSetup {
 }
 
 /**
- * The New Game window, a pop-up over the start menu. Players: each of the six characters is set
+ * The New Game window, a pop-up over the start menu. Players: each of the characters is set
  * to Human, AI or Empty, like the game setup in Heroes of Might and Magic III (several humans
  * share the screen and take turns). Map: which map to play. Esc, Cancel, or a click outside the
  * window closes it.
@@ -413,7 +413,7 @@ export function setupScreen(
 
   const screen = panel(
     el('h1', undefined, 'New Game'),
-    el('p', 'subtitle', `Choose who plays (${MIN_PLAYERS} to ${MAX_PLAYERS} players) and on which map. Humans share this screen and take turns.`),
+    el('p', 'subtitle', `Choose the players (${MIN_PLAYERS} to ${MAX_PLAYERS}) and the map. Humans share this screen.`),
     heading,
     rows,
     summary,
