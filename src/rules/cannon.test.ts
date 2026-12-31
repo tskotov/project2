@@ -109,7 +109,7 @@ describe("Timo's Cannon: the shot", () => {
   it('frees the slot, uses up the one item of the turn, and keeps the turn', () => {
     const { state } = useItem(game({ Lila: 11 }), 0, fixedRng([1]), { square: 11 });
     expect(state.players[0]?.items).toEqual([null, null, null]);
-    expect(state.turn).toEqual({ itemUsed: true, diceSides: 6 });
+    expect(state.turn).toEqual({ itemUsed: true, diceSides: 6, doubleRoll: false, rolls: null });
     expect(state.current).toBe(0);
     expect(canUseItem(state, 0)).toBe(false);
 
@@ -196,7 +196,7 @@ describe("Timo's Cannon: finishing and the end of the game", () => {
     expect(events.at(-1)).toEqual({ type: 'finish', character: 'Lila', place: 1 });
     expect(state.over).toBe(false);
     expect(state.current).toBe(1);
-    expect(state.turn).toEqual({ itemUsed: false, diceSides: 6 });
+    expect(state.turn).toEqual({ itemUsed: false, diceSides: 6, doubleRoll: false, rolls: null });
   });
 
   it('ends the game when only one player is left, and ranks them last', () => {

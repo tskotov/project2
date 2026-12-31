@@ -37,6 +37,11 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
    * item for the turn like any other, and the player rolls and moves as usual.
    */
   energy_shield: { id: 'energy_shield', timing: 'before_roll', targeting: 'none' },
+  /**
+   * The player rolls the dice twice and keeps one of the two rolls, after seeing both. The client calls
+   * `rollTwice` (see game.ts) when the player rolls, shows both dice, and passes the chosen one to `playTurn`.
+   */
+  double_roll: { id: 'double_roll', timing: 'before_roll', targeting: 'none' },
 };
 
 /** The cannon pushes players back by a random number of squares between these. */
@@ -53,7 +58,7 @@ export function startingStash(): Stash {
 }
 
 export function freshTurn(): TurnState {
-  return { itemUsed: false, diceSides: DEFAULT_DICE_SIDES };
+  return { itemUsed: false, diceSides: DEFAULT_DICE_SIDES, doubleRoll: false, rolls: null };
 }
 
 /** The first free slot, or null if the stash is full. */
@@ -124,6 +129,8 @@ export function useItem(
   switch (item) {
     case 'lucky_eight':
       return { state: { ...next, turn: { ...turn, diceSides: 8 } }, events: [used] };
+    case 'double_roll':
+      return { state: { ...next, turn: { ...turn, doubleRoll: true } }, events: [used] };
     case 'energy_shield':
       return {
         state: {

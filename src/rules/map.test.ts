@@ -44,7 +44,7 @@ describe('starter map file', () => {
       { square: 30, type: 'mice' },
       { square: 33, type: 'min' },
     ]);
-    expect(map.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield']);
+    expect(map.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
   });
 });
 
@@ -90,7 +90,7 @@ describe('parseMap', () => {
   });
 
   it('offers every item when the map has no item list', () => {
-    expect(parseMap(mapText('')).items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield']);
+    expect(parseMap(mapText('')).items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
   });
 
   it('reads the item list of the map', () => {

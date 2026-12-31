@@ -64,6 +64,7 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 | **Lucky Eight** | The die rolled this turn has **8 sides** (1–8) instead of 6. Use it before rolling. Every player starts with one. |
 | **Timo's Cannon** | Use it before rolling and **pick a square with at least one player on it** (your own square too; the start cannot be picked). A number from **1 to 3** is chosen at random, and **every player on that square** (you too, if you are there) is **pushed back** by that number, but never below the start. Each pushed player **lands like after a normal move**: a snake, ladder or special square under them takes effect (the 10-effect chain limit applies to each one). A player pushed onto a ladder that reaches the last square finishes. A cannonball hits the square with a bang (flash, shock ring, flying debris, smoke, a little shake of the view). You can cancel the choice (Esc or the Cancel button) and the item is not used up. *Named after Timo, the son of the game's author.* |
 | **Energy Shield** | Use it before rolling. You are wrapped in a **bubble of energy**: **until your next turn, items used by other players cannot target you.** For example, with Timo's Cannon a shot at your square hits the other players there but not you, and a square where everybody is shielded cannot be picked at all. It only stops **other players' items**: your own rolls and moves, and the squares you stop on (a Mice Square, a snake, ...), still work on you as usual. The shield drops when the turn comes back to you. It is your one item for the turn like any other, and then you roll as usual. Shown as a glowing bubble around the figure (it pops up, flares when it stops a shot, and fades away), and as a small shield next to your name in the player list. |
+| **Double Roll** | Use it before rolling. When you roll, the dice are rolled **twice**; you see **both rolls** and **choose the one to keep** (click the die you want, or press **1** or **2**); the other roll is thrown away. Your token then moves by the roll you kept, and the squares you stop on work as usual. It is your one item for the turn like any other. The computer does not use items; if it ever had one, it would keep the higher roll. |
 | **The Trap** | The player marks a square (only the owner can see the trap) and chooses the trap type: *explode and fly to the start*, *skip one turn*, or *get pushed 10 squares back*. When the trap triggers, the owner gets the item back and can use it again. The player who placed a trap cannot trigger it. |
 | **Send to Start** | Send a player of your choice to the start position. |
 | **Swap** | Swap your position with any player. |
@@ -119,6 +120,7 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
   | Use the item in slot 1 / 2 / 3 | 1 / 2 / 3 | yes |
   | Roll the dice (as well) | Enter | no (locked) |
   | Close a window or cancel a choice | Esc | no (locked) |
+  | Keep the first or second roll of a Double Roll | 1 / 2 | no (locked) |
 
   Rules for choosing a key: one key can do only one thing (choosing a key that is already used shows a message and changes nothing), and Esc, Enter and Tab are kept for the game. Letters are not case sensitive. Keys pressed together with Ctrl, Cmd or Alt are never hotkeys, so browser shortcuts keep working.
 
@@ -181,7 +183,7 @@ Not needed for the MVP. To be revisited after it.
 - **Several humans:** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. Playing together online is out of scope until the server exists.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
-- **Items:** the 3-slot item stash with the rules above, three items, **Lucky Eight** (every player starts with one), **Timo's Cannon** and **Energy Shield** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
+- **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight** (every player starts with one), **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
 - **Special squares:** Min Square, 13 Womp Womp and the Mice Square only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).
@@ -195,7 +197,7 @@ Not needed for the MVP. To be revisited after it.
 
 ### Out of scope
 - Online multiplayer (humans on different devices), accounts, ladder and ranking
-- All other special squares and all other special items (only Lucky Eight, Timo's Cannon and Energy Shield exist). There is no way to find items on the board yet, because the Good or Bad square is not built.
+- All other special squares and all other special items (only Lucky Eight, Timo's Cannon, Energy Shield and Double Roll exist). There is no way to find items on the board yet, because the Good or Bad square is not built.
 - Other maps, themes, languages, and the story collection
 - Rewards (coins, gems, wins)
 - Sound and music
@@ -263,6 +265,7 @@ items:
   - lucky_eight
   - timos_cannon
   - energy_shield
+  - double_roll
 ```
 
 **Layouts** (`layout.type`):
@@ -273,7 +276,7 @@ In both layouts the start is just before square 1, outside the grid.
 
 **Walls (spiral only):** so that the path really looks like a spiral, the board draws low dark **walls** with a lighter top (they stand only a little above the squares, and go down to the bottom of the tiles so the sides of the squares along a wall are hidden). A wall stands on every edge between two neighbouring squares that are *not* next to each other along the path (so the path never crosses a wall), and there is a wall all around the board. The start is a **gate**: the wall is open where the start meets square 1. The walls are worked out from the layout (`wallsOf`), so any future spiral map gets them automatically. Walls are only decoration: they change no rule, and a zigzag map has none.
 
-**Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`, `energy_shield`. What an item *does* is defined in the game rules, not in the map file.
+**Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`, `energy_shield`, `double_roll`. What an item *does* is defined in the game rules, not in the map file.
 
 **Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
 

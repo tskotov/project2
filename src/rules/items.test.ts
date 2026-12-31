@@ -43,7 +43,7 @@ describe('using an item', () => {
   it('Lucky Eight: the roll this turn is a D8', () => {
     const { state, events } = useItem(twoPlayers(), 0, noRng);
     expect(events).toEqual([{ type: 'item_used', character: 'Lila', item: 'lucky_eight', slot: 0 }]);
-    expect(state.turn).toEqual({ itemUsed: true, diceSides: 8 });
+    expect(state.turn).toEqual({ itemUsed: true, diceSides: 8, doubleRoll: false, rolls: null });
 
     const turn = playTurn(state, fixedRng([8]));
     expect(turn.events[0]).toEqual({ type: 'roll', character: 'Lila', value: 8, sides: 8 });
@@ -87,7 +87,7 @@ describe('using an item', () => {
     const used = useItem(twoPlayers(), 0, noRng).state;
     const after = playTurn(used, fixedRng([8])).state;
     expect(currentPlayer(after).character).toBe('Luna');
-    expect(after.turn).toEqual({ itemUsed: false, diceSides: 6 });
+    expect(after.turn).toEqual({ itemUsed: false, diceSides: 6, doubleRoll: false, rolls: null });
     expect(canUseItem(after, 0)).toBe(true);
     expect(() => playTurn(after, fixedRng([8]))).toThrow(/outside/);
   });

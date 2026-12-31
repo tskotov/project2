@@ -49,11 +49,36 @@ export function createGame(map: MapDef, setups: readonly PlayerSetup[]): GameSta
   return { map, players, current: 0, over: false, turn: freshTurn() };
 }
 
+/** The index of the highest roll (the first one if they are equal). */
+function higher(rolls: readonly number[]): number {
+  return rolls.indexOf(Math.max(...rolls));
+}
+
+/**
+ * The current player's Double Roll: rolls the dice twice and keeps both rolls in the turn, so the player
+ * can see them and choose. Then `playTurn(state, rng, keep)` plays the turn with roll number `keep` (0 or 1).
+ * Needs a Double Roll to have been used this turn (`useItem`), and cannot be done twice.
+ */
+export function rollTwice(state: GameState, rng: Rng): TurnResult {
+  if (state.over) throw new Error('The game is over.');
+  if (!state.turn.doubleRoll) throw new Error('A Double Roll has not been used this turn.');
+  if (state.turn.rolls) throw new Error('The dice were already rolled twice this turn.');
+  const player = currentPlayer(state);
+  const sides = state.turn.diceSides;
+  const values = [rng.int(1, sides), rng.int(1, sides)];
+  return {
+    state: { ...state, turn: { ...state.turn, rolls: values } },
+    events: [{ type: 'double_roll', character: player.character, values, sides }],
+  };
+}
+
 /**
  * Plays the current player's turn: roll, move, resolve effects, then pass the turn.
  * Items are used before this (see `useItem`); an item used earlier in the turn changes the roll.
+ * After a Double Roll was rolled (`rollTwice`), `keep` is which of the two rolls to play (0 or 1; the higher
+ * one if it is left out).
  */
-export function playTurn(state: GameState, rng: Rng): TurnResult {
+export function playTurn(state: GameState, rng: Rng, keep?: number): TurnResult {
   if (state.over) throw new Error('The game is over.');
 
   const { map } = state;
@@ -62,8 +87,27 @@ export function playTurn(state: GameState, rng: Rng): TurnResult {
   if (!player) throw new Error('Invalid game state: no current player');
 
   const sides = state.turn.diceSides;
-  const value = rng.int(1, sides);
-  scene.events.push({ type: 'roll', character: player.character, value, sides });
+  const { rolls, doubleRoll } = state.turn;
+  if (keep !== undefined && !rolls) throw new Error('There is no Double Roll to choose from: call rollTwice first.');
+  let value: number;
+  if (rolls) {
+    // A Double Roll that was rolled: keep the chosen roll (the higher one if nobody chose).
+    const index = keep ?? higher(rolls);
+    const chosen = rolls[index];
+    if (chosen === undefined) throw new Error(`There is no roll number ${index + 1} to keep.`);
+    value = chosen;
+    scene.events.push({ type: 'roll', character: player.character, value, sides, from: rolls });
+  } else if (doubleRoll) {
+    // A Double Roll that nobody rolled yet (the computer, or a caller that skipped rollTwice): roll twice, keep the higher.
+    const first = rng.int(1, sides);
+    const second = rng.int(1, sides);
+    scene.events.push({ type: 'double_roll', character: player.character, values: [first, second], sides });
+    value = Math.max(first, second);
+    scene.events.push({ type: 'roll', character: player.character, value, sides, from: [first, second] });
+  } else {
+    value = rng.int(1, sides);
+    scene.events.push({ type: 'roll', character: player.character, value, sides });
+  }
   // Any roll that reaches or passes the last square finishes (see `arrive`).
   arrive(scene, player, player.position + value, 'dice', rng);
 

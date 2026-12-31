@@ -42,7 +42,7 @@ describe('Spiral map', () => {
   });
 
   it('lists the items of the map', () => {
-    expect(spiral.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield']);
+    expect(spiral.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
   });
 
   it('can be played to the end: random games always finish with a full ranking', () => {

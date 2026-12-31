@@ -173,14 +173,85 @@ export class Hud {
 
   /** Shows a short rolling animation, then the final face. */
   async showRoll(value: number, sides = 6): Promise<void> {
-    this.die.classList.add('rolling');
+    await this.tumble(this.die, value, sides);
+    await sleep(250);
+  }
+
+  /** Tumbles a die for a moment, then shows `value`. */
+  private async tumble(target: HTMLElement, value: number, sides: number): Promise<void> {
+    target.classList.add('rolling');
     for (let i = 0; i < 6; i++) {
-      this.showFace(1 + Math.floor(Math.random() * sides), sides);
+      this.renderFace(target, 1 + Math.floor(Math.random() * sides), sides);
       await sleep(90);
     }
-    this.die.classList.remove('rolling');
-    this.showFace(value, sides);
-    await sleep(250);
+    target.classList.remove('rolling');
+    this.renderFace(target, value, sides);
+  }
+
+  /**
+   * A Double Roll: two dice tumble side by side and the player chooses which roll to keep, by clicking
+   * a die or pressing 1 or 2. Resolves with the index of the chosen roll (0 or 1), or -1 if the game is abandoned.
+   */
+  async chooseRoll(values: readonly number[], sides: number): Promise<number> {
+    const pair = el('div', 'dice-pair');
+    const dice = values.map((_, i) => {
+      const die = el('button', 'die choice');
+      die.type = 'button';
+      die.disabled = true;
+      die.setAttribute('aria-label', `Roll ${i + 1}`);
+      return die;
+    });
+    pair.append(...dice);
+    this.die.hidden = true;
+    this.die.before(pair);
+    this.hint.textContent = 'Double Roll!';
+    await Promise.all(dice.map((die, i) => this.tumble(die, values[i] ?? 1, sides)));
+    await sleep(200);
+
+    this.hint.textContent = 'Keep which roll? Click a die (or press 1 or 2).';
+    const index = await new Promise<number>((resolve) => {
+      const done = (choice: number): void => {
+        window.removeEventListener('keydown', onKey);
+        this.abortChoice = null;
+        resolve(choice);
+      };
+      const onKey = (event: KeyboardEvent): void => {
+        if (event.ctrlKey || event.metaKey || event.altKey || this.blocked) return;
+        const choice = event.key === '1' ? 0 : event.key === '2' ? 1 : -1;
+        if (choice < 0 || choice >= dice.length) return;
+        event.preventDefault();
+        done(choice);
+      };
+      dice.forEach((die, i) => {
+        die.disabled = false;
+        die.addEventListener('click', () => {
+          if (!this.blocked) done(i);
+        });
+      });
+      window.addEventListener('keydown', onKey);
+      dice[0]?.focus();
+      this.abortChoice = () => done(-1);
+    });
+
+    if (index >= 0) {
+      dice.forEach((die, i) => {
+        die.disabled = true;
+        die.classList.add(i === index ? 'kept' : 'dropped');
+      });
+      await sleep(600);
+    }
+    pair.remove();
+    this.die.hidden = false;
+    if (index >= 0) this.renderFace(this.die, values[index] ?? 1, sides);
+    this.hint.textContent = '';
+    return index;
+  }
+
+  /** Leaves a Double Roll choice that is waiting (the game is abandoned). */
+  private abortChoice: (() => void) | null = null;
+
+  abandonChoice(): void {
+    this.abortChoice?.();
   }
 
   log(message: string, highlight = false): void {
@@ -189,19 +260,23 @@ export class Hud {
     while (this.logList.children.length > 40) this.logList.lastElementChild?.remove();
   }
 
-  /** A six-sided die shows pips. Other dice show the number, with the kind of die in the corner. */
   private showFace(value: number, sides: number): void {
-    this.die.replaceChildren();
-    this.die.classList.toggle('numeric', sides !== 6);
-    this.die.dataset.sides = String(sides);
+    this.renderFace(this.die, value, sides);
+  }
+
+  /** A six-sided die shows pips. Other dice show the number, with the kind of die in the corner. */
+  private renderFace(target: HTMLElement, value: number, sides: number): void {
+    target.replaceChildren();
+    target.classList.toggle('numeric', sides !== 6);
+    target.dataset.sides = String(sides);
     if (sides === 6) {
       const pips = PIPS[value] ?? [];
       for (let cell = 0; cell < 9; cell++) {
-        this.die.append(el('span', pips.includes(cell) ? 'pip' : 'pip empty'));
+        target.append(el('span', pips.includes(cell) ? 'pip' : 'pip empty'));
       }
     } else {
-      this.die.append(el('span', 'die-number', String(value)));
+      target.append(el('span', 'die-number', String(value)));
     }
-    this.die.setAttribute('aria-label', `D${sides} shows ${value}`);
+    target.setAttribute('aria-label', `D${sides} shows ${value}`);
   }
 }

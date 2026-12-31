@@ -28,6 +28,7 @@ export const DEFAULT_HOTKEYS: Hotkeys = { roll: ' ', item1: '1', item2: '2', ite
 export const FIXED_HOTKEYS: readonly { readonly label: string; readonly key: string }[] = [
   { label: 'Roll the dice (as well)', key: 'Enter' },
   { label: 'Close a window or cancel a choice', key: 'Escape' },
+  { label: 'Keep the first or second roll (Double Roll)', key: '1 / 2' },
 ];
 
 /** The item slot (0, 1, 2) of an item action, or null for the other actions. */

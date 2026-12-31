@@ -9,6 +9,7 @@ import {
   mathRng,
   nextFreeSlot,
   playTurn,
+  rollTwice,
   useItem,
   type Character,
   type GameEvent,
@@ -40,7 +41,10 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
   const who = (c: Character): string => (c === soleHuman ? `${c} (you)` : c);
   switch (event.type) {
     case 'roll':
+      if (event.from) return `${who(event.character)} keeps the ${event.value} (rolled ${event.from.join(' and ')}).`;
       return `${who(event.character)} rolled a ${event.value}${event.sides === 6 ? '' : ` (D${event.sides})`}.`;
+    case 'double_roll':
+      return `${who(event.character)} rolls twice: ${event.values.join(' and ')}.`;
     case 'move':
       switch (event.reason) {
         case 'dice':
@@ -173,7 +177,13 @@ export class GameController {
       }
       if (this.stopped) return;
 
-      const { state, events } = playTurn(this.state, this.rng);
+      // A Double Roll: roll two dice and let a human choose (the computer never has one).
+      let keep: number | undefined;
+      if (player.kind === 'human' && this.state.turn.doubleRoll) {
+        keep = await this.rollAndChoose();
+        if (this.stopped) return;
+      }
+      const { state, events } = playTurn(this.state, this.rng, keep);
       for (const event of events) {
         if (this.stopped) return;
         await this.play(event);
@@ -193,9 +203,21 @@ export class GameController {
     }
   }
 
+  /** A Double Roll: rolls two dice, shows both, and waits for the player to choose. Resolves with 0 or 1 (-1: abandoned). */
+  private async rollAndChoose(): Promise<number | undefined> {
+    const rolled = rollTwice(this.state, this.rng);
+    this.state = rolled.state;
+    for (const event of rolled.events) await this.play(event);
+    const { rolls } = this.state.turn;
+    if (!rolls) return undefined;
+    const keep = await this.hud.chooseRoll(rolls, this.state.turn.diceSides);
+    return keep < 0 ? undefined : keep;
+  }
+
   /** Abandons the game (for example when the player starts a new one). */
   stop(): void {
     this.stopped = true;
+    this.hud.abandonChoice();
     this.pickAbort?.abort();
     this.board.dispose();
     this.itemBar.root.remove();
@@ -374,7 +396,7 @@ export class GameController {
 
   private async play(event: GameEvent): Promise<void> {
     const message = describe(event, this.soleHuman);
-    if (event.type === 'roll') {
+    if (event.type === 'roll' && !event.from) {
       await this.hud.showRoll(event.value, event.sides);
     }
     if (message) {

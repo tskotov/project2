@@ -21,6 +21,11 @@ export const ITEM_INFO: Readonly<Record<ItemId, ItemInfo>> = {
     description:
       "Wraps you in a bubble of energy. Until your next turn, items used by other players cannot target you: a cannon shot hits everybody else on your square, but not you. Your own moves and squares still work as usual. Use it before you roll.",
   },
+  double_roll: {
+    name: 'Double Roll',
+    description:
+      'Roll the dice twice, look at both rolls, and keep the one you like better. Use it before you roll. (Click the die you want, or press 1 or 2.)',
+  },
 };
 
 const INK = '#2a2233';
@@ -58,6 +63,20 @@ const sparkle = (x: number, y: number, s: number): string =>
 const puff = (x: number, y: number, r: number): string =>
   `<g fill="#f4f1ee" stroke="${INK}" stroke-width="1.6">` +
   `<circle cx="${x}" cy="${y}" r="${r}"/><circle cx="${x + r * 0.9}" cy="${y + r * 0.3}" r="${r * 0.7}"/><circle cx="${x - r * 0.8}" cy="${y + r * 0.5}" r="${r * 0.6}"/></g>`;
+
+/** A six-sided die seen from above, turned by `rotation` degrees. `pips` are cells of the 3 x 3 grid (column, row). */
+function die(cx: number, cy: number, size: number, rotation: number, fill: string, pipColor: string, pips: readonly (readonly [number, number])[]): string {
+  const dots = pips
+    .map(([col, row]) => `<circle cx="${cx + (col - 1) * size * 0.27}" cy="${cy + (row - 1) * size * 0.27}" r="${size * 0.075}" fill="${pipColor}"/>`)
+    .join('');
+  return (
+    `<g transform="rotate(${rotation} ${cx} ${cy})">` +
+    `<rect x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" rx="${size * 0.2}" fill="${fill}" stroke="${INK}" stroke-width="${size * 0.06}" stroke-linejoin="round"/>` +
+    `<rect x="${cx - size / 2 + size * 0.08}" y="${cy - size / 2 + size * 0.08}" width="${size * 0.84}" height="${size * 0.3}" rx="${size * 0.12}" fill="#ffffff" opacity="0.22"/>` +
+    dots +
+    `</g>`
+  );
+}
 
 const ART: Readonly<Record<ItemId, { large: string; small: string }>> = {
   lucky_eight: {
@@ -141,6 +160,25 @@ const ART: Readonly<Record<ItemId, { large: string; small: string }>> = {
       `<path d="M12 2.2 L20 5 L20 12 Q20 18.5 12 22 Q4 18.5 4 12 L4 5 Z" fill="#4cc2f0" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>` +
       `<path d="M7 6.6 L11 5.2 L11 17 Q8 15 7 11 Z" fill="#ffffff" opacity="0.35"/>` +
       `<path d="M13.4 6.2 L8.6 13 L11.4 13 L10.2 18.4 L15.6 11 L12.6 11 Z" fill="#ffe14a" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>` +
+      `</svg>`,
+  },
+  double_roll: {
+    // Big picture: two dice, a red one behind a white one, on a lavender card.
+    large:
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">` +
+      `<defs><linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ecff"/><stop offset="1" stop-color="#cdbaf5"/></linearGradient></defs>` +
+      `<rect x="2" y="2" width="96" height="96" rx="14" fill="url(#card)" stroke="#a68fd6" stroke-width="2"/>` +
+      `<ellipse cx="50" cy="90" rx="32" ry="4" fill="#3a2a5a" opacity="0.16"/>` +
+      die(36, 60, 44, -14, '#e8534a', '#ffffff', [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) +
+      die(64, 44, 44, 12, '#ffffff', '#2a2233', [[0, 0], [1, 1], [2, 2]]) +
+      sparkle(86, 14, 8) +
+      sparkle(14, 16, 6) +
+      `</svg>`,
+    // Small icon: two dice, bold, readable at 24 px.
+    small:
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">` +
+      die(9, 15, 13, -10, '#e8534a', '#ffffff', [[0, 0], [1, 1], [2, 2]]) +
+      die(15.5, 9, 13, 10, '#ffffff', '#2a2233', [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) +
       `</svg>`,
   },
 };

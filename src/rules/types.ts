@@ -58,7 +58,7 @@ export interface MapDef {
 }
 
 /** IDs of special items (what each one does is defined in `items.ts`). */
-export const ITEM_IDS = ['lucky_eight', 'timos_cannon', 'energy_shield'] as const;
+export const ITEM_IDS = ['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll'] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 
 /** A player can hold this many items. A slot is an item or null (free). */
@@ -94,6 +94,10 @@ export interface TurnState {
   readonly itemUsed: boolean;
   /** Number of sides of the die rolled this turn (6, unless an item changed it). */
   readonly diceSides: number;
+  /** A Double Roll was used: the player rolls twice and keeps one of the two rolls. */
+  readonly doubleRoll: boolean;
+  /** The two rolls of a Double Roll, once they are rolled (`rollTwice`) and before one is kept. */
+  readonly rolls: readonly number[] | null;
 }
 
 export interface GameState {
@@ -109,7 +113,16 @@ export interface GameState {
 export type MoveReason = 'dice' | 'ladder' | 'snake' | 'min' | 'womp_womp' | 'cannon';
 
 export type GameEvent =
-  | { readonly type: 'roll'; readonly character: Character; readonly value: number; readonly sides: number }
+  | {
+      readonly type: 'roll';
+      readonly character: Character;
+      readonly value: number;
+      readonly sides: number;
+      /** For a Double Roll: the two rolls this one was kept from. Absent for a normal roll. */
+      readonly from?: readonly number[];
+    }
+  /** A Double Roll rolled two dice. The player keeps one (see `playTurn`). */
+  | { readonly type: 'double_roll'; readonly character: Character; readonly values: readonly number[]; readonly sides: number }
   | { readonly type: 'item_used'; readonly character: Character; readonly item: ItemId; readonly slot: number }
   | { readonly type: 'item_picked'; readonly character: Character; readonly item: ItemId; readonly slot: number }
   /** The new item was thrown away (full stash, and the player kept what they had). */
