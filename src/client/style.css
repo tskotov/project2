@@ -86,13 +86,52 @@ body {
 }
 
 .player .name {
-  flex: 1;
+  flex: none;
+  max-width: 120px;
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.player .status {
-  color: var(--muted);
+/* The head of the character; computer players have a small robot on its corner. */
+.player .portrait {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.player .portrait .head {
+  width: 34px;
+  height: 34px;
+}
+
+.ai-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 17px;
+  height: 17px;
+}
+
+/* Buffs and debuffs: small icons right after the name. */
+.player .statuses {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.player .place {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff3cf;
+  border: 1px solid #e8c766;
+  color: #7a5a00;
   font-size: 13px;
+  font-weight: 700;
 }
 
 .mini-items {
@@ -798,4 +837,20 @@ button.key {
 
 .screen.modal .screen-box > .back {
   margin-top: 6px;
+}
+
+/* ---- Energy Shield ---- */
+
+.shield-badge {
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  filter: drop-shadow(0 0 4px rgba(76, 194, 240, 0.9));
+}
+
+.shield-badge img {
+  width: 100%;
+  height: 100%;
 }

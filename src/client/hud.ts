@@ -1,6 +1,7 @@
 import { actionForKey, getHotkeys } from './hotkeys.js';
 import { STASH_SIZE, type Character, type PlayerState } from '../rules/index.js';
 import { cssColor } from './characters.js';
+import { headImageUrl } from './figures.js';
 import { itemImageUrl } from './itemArt.js';
 import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
 
@@ -24,6 +25,18 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** A small robot head: the mark of a computer player, on the corner of the portrait. */
+const AI_BADGE_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">' +
+    '<circle cx="12" cy="12" r="11.2" fill="#ffffff" stroke="#2a2233" stroke-width="1.6"/>' +
+    '<path d="M12 4.2 L12 7.4" stroke="#2a2233" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<circle cx="12" cy="3.8" r="1.6" fill="#ff5a5f" stroke="#2a2233" stroke-width="1"/>' +
+    '<rect x="5.6" y="7.6" width="12.8" height="9.8" rx="3" fill="#b9c6dc" stroke="#2a2233" stroke-width="1.6"/>' +
+    '<circle cx="9.4" cy="12" r="1.7" fill="#2f80ed"/><circle cx="14.6" cy="12" r="1.7" fill="#2f80ed"/>' +
+    '<path d="M9.6 15.2 L14.4 15.2" stroke="#2a2233" stroke-width="1.3" stroke-linecap="round"/>' +
+    '</svg>',
+)}`;
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The side panel: players, dice, roll button and the message log. */
@@ -38,11 +51,7 @@ export class Hud {
   /** While true (a dialog is open), the roll button and keys do nothing. */
   blocked = false;
 
-  /**
-   * `soleHuman` is the character of the only human player, who is then addressed
-   * as "You". With several humans on one screen it is null and players are named.
-   */
-  constructor(private readonly soleHuman: Character | null) {
+  constructor() {
     const title = el('h1', undefined, 'Snakes & Ladders');
     const diceBox = el('div', 'dice-box');
     diceBox.append(this.die, this.rollButton);
@@ -51,7 +60,11 @@ export class Hud {
     this.rollButton.disabled = true;
   }
 
-  /** Refreshes the player list: positions, places, and whose turn it is. */
+  /**
+   * Refreshes the player list. One line per player: the head of the character (with a small robot badge
+   * if the computer plays it), the name, buffs and debuffs (an Energy Shield, for now), and the three
+   * items. A player who has finished also shows their place. Where a player stands is on the board.
+   */
   update(players: readonly PlayerState[], current: PlayerState | null): void {
     hideItemTooltip();
     this.playerList.replaceChildren();
@@ -59,20 +72,43 @@ export class Hud {
     for (const player of players) {
       const row = el('li', 'player');
       if (current && player.character === current.character) row.classList.add('current');
-      const dot = el('span', 'dot');
-      dot.style.background = cssColor(player.character);
-      const who = player.kind === 'ai' ? 'AI' : player.character === this.soleHuman ? 'You' : 'Human';
-      const name = el('span', 'name', `${player.character} (${who})`);
-      const status =
-        player.place !== null
-          ? `#${player.place}`
-          : player.position === 0
-            ? 'at start'
-            : `square ${player.position}`;
-      row.append(dot, name, this.itemIcons(player), el('span', 'status', status));
+      row.title = `${player.character}: ${player.kind === 'ai' ? 'computer player' : 'human player'}`;
+
+      const portrait = el('span', 'portrait');
+      const head = el('img', 'head');
+      head.src = headImageUrl(player.character);
+      head.alt = '';
+      head.draggable = false;
+      head.style.borderColor = cssColor(player.character);
+      portrait.append(head);
+      if (player.kind === 'ai') {
+        const badge = el('img', 'ai-badge');
+        badge.src = AI_BADGE_URL;
+        badge.alt = 'Computer player';
+        badge.draggable = false;
+        portrait.append(badge);
+      }
+
+      const statuses = el('span', 'statuses');
+      if (player.shielded) statuses.append(this.shieldBadge());
+
+      row.append(portrait, el('span', 'name', player.character), statuses, this.itemIcons(player));
+      if (player.place !== null) row.append(el('span', 'place', `#${player.place}`));
       this.playerList.append(row);
       this.rows.set(player.character, row);
     }
+  }
+
+  /** A small shield next to the name of a player who is under an Energy Shield. */
+  private shieldBadge(): HTMLElement {
+    const badge = el('span', 'shield-badge');
+    badge.title = 'Energy Shield: no items can target this player until their next turn';
+    const img = el('img');
+    img.src = itemImageUrl('energy_shield', 'small');
+    img.alt = 'Energy Shield';
+    img.draggable = false;
+    badge.append(img);
+    return badge;
   }
 
   /** The small icons of a player's items (3 slots, empty ones are outlines), shown in the player list. */

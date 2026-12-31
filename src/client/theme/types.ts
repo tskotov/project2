@@ -73,6 +73,8 @@ export interface FxColors {
   readonly sparkle: number;
   /** The slow glow of a Womp Womp square. */
   readonly wompGlow: number;
+  /** The bubble of an Energy Shield, and the sparks when it takes a hit. */
+  readonly shield: number;
 }
 
 export interface Theme {

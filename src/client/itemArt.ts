@@ -16,6 +16,11 @@ export const ITEM_INFO: Readonly<Record<ItemId, ItemInfo>> = {
     description:
       "Pick a square with a player on it, and BOOM! Everybody standing there (you too, if you are there) is blasted back 1 to 3 squares. Timo promises it was an accident. Every time. Use it before you roll.",
   },
+  energy_shield: {
+    name: 'Energy Shield',
+    description:
+      "Wraps you in a bubble of energy. Until your next turn, items used by other players cannot target you: a cannon shot hits everybody else on your square, but not you. Your own moves and squares still work as usual. Use it before you roll.",
+  },
 };
 
 const INK = '#2a2233';
@@ -110,6 +115,32 @@ const ART: Readonly<Record<ItemId, { large: string; small: string }>> = {
       `<circle cx="10" cy="18" r="4.6" fill="#c78443" stroke="${INK}" stroke-width="1.6"/>` +
       `<circle cx="10" cy="18" r="1.3" fill="#f2cf8d"/>` +
       `<circle cx="20" cy="4.6" r="2.8" fill="#2f3a4a" stroke="${INK}" stroke-width="1.4"/>` +
+      `</svg>`,
+  },
+  energy_shield: {
+    // Big picture: a glowing blue shield with a lightning bolt, on a pale teal card.
+    large:
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">` +
+      `<defs>` +
+      `<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4fbff"/><stop offset="1" stop-color="#a9e3f2"/></linearGradient>` +
+      `<linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6f4ff"/><stop offset="1" stop-color="#2fa8e0"/></linearGradient>` +
+      `<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#7fe3ff" stop-opacity="0.75"/><stop offset="1" stop-color="#7fe3ff" stop-opacity="0"/></radialGradient>` +
+      `</defs>` +
+      `<rect x="2" y="2" width="96" height="96" rx="14" fill="url(#card)" stroke="#6fbcd0" stroke-width="2"/>` +
+      `<circle cx="50" cy="52" r="44" fill="url(#glow)"/>` +
+      `<path d="M50 9 L83 21 L83 50 Q83 77 50 92 Q17 77 17 50 L17 21 Z" fill="url(#plate)" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>` +
+      `<path d="M50 18 L75 27 L75 49 Q75 70 50 82 Q25 70 25 49 L25 27 Z" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" opacity="0.8"/>` +
+      `<path d="M29 30 L46 24 L46 70 Q32 60 29 46 Z" fill="#ffffff" opacity="0.3"/>` +
+      `<path d="M56 26 L37 54 L48 54 L43 76 L65 46 L52 46 Z" fill="#ffe14a" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>` +
+      sparkle(86, 14, 8) +
+      sparkle(13, 84, 6) +
+      `</svg>`,
+    // Small icon: the shield and the bolt, bold, readable at 24 px.
+    small:
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">` +
+      `<path d="M12 2.2 L20 5 L20 12 Q20 18.5 12 22 Q4 18.5 4 12 L4 5 Z" fill="#4cc2f0" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/>` +
+      `<path d="M7 6.6 L11 5.2 L11 17 Q8 15 7 11 Z" fill="#ffffff" opacity="0.35"/>` +
+      `<path d="M13.4 6.2 L8.6 13 L11.4 13 L10.2 18.4 L15.6 11 L12.6 11 Z" fill="#ffe14a" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>` +
       `</svg>`,
   },
 };

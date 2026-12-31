@@ -17,6 +17,7 @@ import { loadTexture, playMouseVisit } from './mouseFx.js';
 import { FIGURE_HEIGHT, figureTexture, figureWidth } from './figures.js';
 import { TILE_TOP } from './boardConstants.js';
 import { Props, debris, smoke } from './particles.js';
+import { ShieldBubble } from './shieldFx.js';
 import { SquareView, tileGeometry } from './squareView.js';
 import type { BoardExtents, Theme } from './theme/index.js';
 import { disposeTree, tween } from './threeUtils.js';
@@ -166,6 +167,8 @@ export class Board {
   /** Temporary effects (dust, crumbs). */
   private readonly fx: Props;
   private readonly hoverListeners = new Set<(square: number | null) => void>();
+  /** The Energy Shields that are up, by the character they protect. */
+  private readonly shields = new Map<Character, { bubble: ShieldBubble; hook: () => void }>();
   private hovered: number | null = null;
   private lastFrame = performance.now();
   /** Things to update before every frame (for example the pulsing target marks). */
@@ -265,6 +268,7 @@ export class Board {
 
   /** Places one token per character at the given positions. */
   setPlayers(players: readonly { character: Character; position: number }[]): void {
+    this.removeShields();
     for (const token of this.tokens.values()) {
       this.scene.remove(token);
       disposeTree(token);
@@ -331,8 +335,11 @@ export class Board {
     }
   }
 
-  /** Timo's Cannon: the shooter's cannon fires at a square and the ball hits it. Resolves just after the hit. */
-  async fireCannon(shooter: Character, square: number): Promise<void> {
+  /**
+   * Timo's Cannon: the shooter's cannon fires at a square and the ball hits it. Resolves just after the
+   * hit. The Energy Shields of `blocked` flash at the moment of the hit: the shot does nothing to them.
+   */
+  async fireCannon(shooter: Character, square: number, blocked: readonly Character[] = []): Promise<void> {
     const token = this.tokens.get(shooter);
     if (!token) return;
     await playCannonShot({
@@ -340,7 +347,81 @@ export class Board {
       shooter: token.position.clone(),
       target: worldOf(this.map, square),
       shake: (ms, amplitude) => this.shake(ms, amplitude),
+      onImpact: () => {
+        for (const character of blocked) this.shieldFlash(character);
+      },
     });
+  }
+
+  /** An Energy Shield goes up around a figure: the bubble pops up, a ring ripples out on the ground. */
+  async shieldUp(character: Character): Promise<void> {
+    const token = this.tokens.get(character);
+    if (!token || this.shields.has(character)) return;
+    const bubble = new ShieldBubble(this.theme.fx.shield);
+    token.add(bubble.group);
+    let last = performance.now();
+    const hook = (): void => {
+      const now = performance.now();
+      bubble.update(now / 1000, (now - last) / 1000);
+      last = now;
+    };
+    this.frameHooks.add(hook);
+    this.shields.set(character, { bubble, hook });
+    this.ripple(token.position);
+    void debris(this.fx, token.position, 650, { colors: [this.theme.fx.shield, 0xffffff], count: 10, power: 0.45, size: 0.4 });
+    await bubble.raise();
+  }
+
+  /** An Energy Shield is gone: the bubble swells and fades away. */
+  async shieldDown(character: Character): Promise<void> {
+    const entry = this.shields.get(character);
+    const token = this.tokens.get(character);
+    if (!entry) return;
+    this.shields.delete(character);
+    await entry.bubble.drop();
+    this.frameHooks.delete(entry.hook);
+    token?.remove(entry.bubble.group);
+    entry.bubble.dispose();
+  }
+
+  /** An Energy Shield takes a hit: the bubble flares, a ring ripples and sparks fly. */
+  private shieldFlash(character: Character): void {
+    const entry = this.shields.get(character);
+    const token = this.tokens.get(character);
+    if (!entry || !token) return;
+    entry.bubble.flash();
+    this.ripple(token.position);
+    void debris(this.fx, token.position.clone().setY(token.position.y + 0.5), 600, {
+      colors: [this.theme.fx.shield, 0xffffff],
+      count: 12,
+      power: 0.6,
+      size: 0.35,
+    });
+  }
+
+  /** A ring that spreads out over the ground from a point and fades. */
+  private ripple(at: THREE.Vector3): void {
+    const ring = this.fx.add(
+      new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.36, 40),
+        new THREE.MeshBasicMaterial({ color: this.theme.fx.shield, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+      ),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(at.x, TILE_TOP + 0.05, at.z);
+    void tween(650, (t) => {
+      ring.scale.setScalar(1 + 2.4 * t);
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t);
+    }).then(() => this.fx.remove(ring));
+  }
+
+  /** Takes away every Energy Shield at once (when the figures are set up again). */
+  private removeShields(): void {
+    for (const { bubble, hook } of this.shields.values()) {
+      this.frameHooks.delete(hook);
+      bubble.dispose();
+    }
+    this.shields.clear();
   }
 
   /**

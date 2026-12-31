@@ -129,6 +129,14 @@ export function endIfOver(scene: Scene): boolean {
   return true;
 }
 
+/** The turn comes to the player at `index`: an Energy Shield they had is gone. */
+export function expireShield(scene: Scene, index: number): void {
+  const player = scene.players[index];
+  if (!player?.shielded) return;
+  player.shielded = false;
+  scene.events.push({ type: 'shield_down', character: player.character });
+}
+
 /** Index of the next player (after `from`, in turn order) who has not finished. */
 export function nextUnfinished(players: readonly PlayerState[], from: number): number {
   let next = from;

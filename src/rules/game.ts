@@ -7,7 +7,7 @@ import {
   type PlayerSetup,
   type PlayerState,
 } from './types.js';
-import { arrive, endIfOver, nextUnfinished, type Scene } from './effects.js';
+import { arrive, endIfOver, expireShield, nextUnfinished, type Scene } from './effects.js';
 import { freshTurn, startingStash } from './items.js';
 import type { Rng } from './rng.js';
 
@@ -44,7 +44,7 @@ export function createGame(map: MapDef, setups: readonly PlayerSetup[]): GameSta
 
   const players: PlayerState[] = [...setups]
     .sort((a, b) => CHARACTERS.indexOf(a.character) - CHARACTERS.indexOf(b.character))
-    .map((s) => ({ character: s.character, kind: s.kind, items: startingStash(), position: 0, place: null }));
+    .map((s) => ({ character: s.character, kind: s.kind, items: startingStash(), position: 0, place: null, shielded: false }));
 
   return { map, players, current: 0, over: false, turn: freshTurn() };
 }
@@ -69,5 +69,7 @@ export function playTurn(state: GameState, rng: Rng): TurnResult {
 
   const over = endIfOver(scene);
   const current = over ? state.current : nextUnfinished(scene.players, state.current);
+  // The turn comes to the next player: their Energy Shield, if any, is gone.
+  if (!over) expireShield(scene, current);
   return { state: { map, players: scene.players, current, over, turn: freshTurn() }, events: scene.events };
 }

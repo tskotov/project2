@@ -57,8 +57,15 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
           return `${who(event.character)} is blasted back ${event.from - event.to}: ${event.from} → ${event.to}.`;
       }
       return null;
-    case 'cannon_fired':
-      return `${who(event.character)} fires ${ITEM_INFO.timos_cannon.name} at square ${event.square}! Everybody there is blasted back ${event.steps}.`;
+    case 'cannon_fired': {
+      const blocked =
+        event.blocked.length > 0
+          ? ` ${event.blocked.map(who).join(' and ')}: ${ITEM_INFO.energy_shield.name} blocks the shot!`
+          : '';
+      return `${who(event.character)} fires ${ITEM_INFO.timos_cannon.name} at square ${event.square}! Everybody there is blasted back ${event.steps}.${blocked}`;
+    }
+    case 'shield_down':
+      return `${who(event.character)}'s ${ITEM_INFO.energy_shield.name} fades.`;
     case 'mouse_stole':
       return `A mouse steals ${ITEM_INFO[event.item].name} from ${who(event.character)}!`;
     case 'mouse_found_nothing':
@@ -132,7 +139,7 @@ export class GameController {
     this.board.onHover((square) =>
       this.squareTip.show(square ?? 0, square === null ? null : describeSquare(map, square)),
     );
-    this.hud = new Hud(this.soleHuman);
+    this.hud = new Hud();
     hudContainer.replaceChildren(this.hud.root);
     this.refresh();
     this.hud.log(this.welcome(), true);
@@ -371,7 +378,7 @@ export class GameController {
       await this.hud.showRoll(event.value, event.sides);
     }
     if (message) {
-      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_') || event.type.startsWith('mouse_');
+      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_');
       this.hud.log(message, highlight);
     }
     if (event.type === 'mouse_stole') {
@@ -381,7 +388,13 @@ export class GameController {
       await this.board.mouseVisit(event.character, null);
     }
     if (event.type === 'cannon_fired') {
-      await this.board.fireCannon(event.character, event.square);
+      await this.board.fireCannon(event.character, event.square, event.blocked);
+    }
+    if (event.type === 'item_used' && event.item === 'energy_shield') {
+      await this.board.shieldUp(event.character);
+    }
+    if (event.type === 'shield_down') {
+      await this.board.shieldDown(event.character);
     }
     if (event.type === 'move') {
       await this.board.moveToken(event.character, event.from, event.to, event.reason);

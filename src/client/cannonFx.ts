@@ -51,6 +51,8 @@ export interface CannonShot {
   readonly target: THREE.Vector3;
   /** Shakes the view. */
   shake(ms: number, amplitude: number): Promise<void>;
+  /** Called at the moment the ball hits (an Energy Shield flashes then). */
+  readonly onImpact?: () => void;
 }
 
 /**
@@ -116,6 +118,7 @@ export async function playCannonShot(shot: CannonShot): Promise<void> {
   props.remove(shadow);
 
   // Impact.
+  shot.onImpact?.();
   const hit = target.clone().setY(target.y + 0.2);
   const burst = props.add(ball(0.5, 0xfff1b0, 1));
   const core = props.add(ball(0.5, 0xff8a2b, 0.95));

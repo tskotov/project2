@@ -120,7 +120,7 @@ describe('Mice Square: only when you stop on it', () => {
     const { state: after, events } = useItem(state, 0, fixedRng([2, 0, 0]), { square: 12 });
     expect(events).toEqual([
       { type: 'item_used', character: 'Lila', item: 'timos_cannon', slot: 0 },
-      { type: 'cannon_fired', character: 'Lila', square: 12, steps: 2 },
+      { type: 'cannon_fired', character: 'Lila', square: 12, steps: 2, blocked: [] },
       { type: 'move', character: 'Lila', from: 12, to: 10, reason: 'cannon' },
       { type: 'mouse_stole', character: 'Lila', item: 'lucky_eight', slot: 1 },
       { type: 'move', character: 'Luna', from: 12, to: 10, reason: 'cannon' },

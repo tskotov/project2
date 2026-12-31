@@ -58,7 +58,7 @@ export interface MapDef {
 }
 
 /** IDs of special items (what each one does is defined in `items.ts`). */
-export const ITEM_IDS = ['lucky_eight', 'timos_cannon'] as const;
+export const ITEM_IDS = ['lucky_eight', 'timos_cannon', 'energy_shield'] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 
 /** A player can hold this many items. A slot is an item or null (free). */
@@ -81,6 +81,11 @@ export interface PlayerState {
   readonly position: number;
   /** Final place (1 = first), or null while still playing. */
   readonly place: number | null;
+  /**
+   * Under an Energy Shield: items used by other players cannot target this player. The shield is
+   * raised when the item is used and drops when the turn comes back to this player.
+   */
+  readonly shielded: boolean;
 }
 
 /** What has happened so far in the current player's turn (reset when the turn passes). */
@@ -122,7 +127,16 @@ export type GameEvent =
   /** Stopping on a Mice Square with no items: the mouse leaves with nothing. */
   | { readonly type: 'mouse_found_nothing'; readonly character: Character }
   /** Timo's Cannon hit `square`: everybody there is pushed back `steps` squares (see the `move` events that follow). */
-  | { readonly type: 'cannon_fired'; readonly character: Character; readonly square: number; readonly steps: number }
+  | {
+      readonly type: 'cannon_fired';
+      readonly character: Character;
+      readonly square: number;
+      readonly steps: number;
+      /** Players on the square whose Energy Shield stopped the shot: they are not pushed. */
+      readonly blocked: readonly Character[];
+    }
+  /** The turn came back to a player: their Energy Shield is gone. */
+  | { readonly type: 'shield_down'; readonly character: Character }
   | {
       readonly type: 'move';
       readonly character: Character;

@@ -191,5 +191,6 @@ export const woodenTheme: Theme = {
     crumbs: [0xffcf3f, 0xe0a81a, 0xffe27a],
     sparkle: 0xfff1a8,
     wompGlow: 0x9a6fe0,
+    shield: 0x7fdcff,
   },
 };

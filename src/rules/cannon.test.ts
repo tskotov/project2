@@ -76,7 +76,7 @@ describe("Timo's Cannon: the shot", () => {
     expect(where(state)).toEqual({ Lila: 8, Luna: 8, May: 12 });
     expect(events).toEqual([
       { type: 'item_used', character: 'Lila', item: 'timos_cannon', slot: 0 },
-      { type: 'cannon_fired', character: 'Lila', square: 10, steps: 2 },
+      { type: 'cannon_fired', character: 'Lila', square: 10, steps: 2, blocked: [] },
       { type: 'move', character: 'Lila', from: 10, to: 8, reason: 'cannon' },
       { type: 'move', character: 'Luna', from: 10, to: 8, reason: 'cannon' },
     ]);

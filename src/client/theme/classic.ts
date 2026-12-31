@@ -92,5 +92,6 @@ export const classicTheme: Theme = {
     crumbs: [0xffcf3f, 0xe2a516, 0xffe27a],
     sparkle: 0xfff1a8,
     wompGlow: 0xb08ae0,
+    shield: 0x7fdcff,
   },
 };
