@@ -14,6 +14,18 @@ The game goes beyond the classic: different maps, lots of visual effects, and in
 - **Same rules everywhere:** single-player (vs AI) and multiplayer use the same game rules.
 - **Separation of concerns:** game rules are kept separate from rendering, so they can run on the server or the client.
 
+**How it is split** (the code is one project, in folders that may only use what is listed):
+
+| Part | Folder | Runs in | Responsibility |
+|---|---|---|---|
+| Rules | `src/rules` | anywhere | The game: maps, turns, items, squares. Pure TypeScript, no browser and no Node code. `applyAction` plays one thing a player asks for (roll, use an item, choose a roll) and says what happened. |
+| Protocol | `src/protocol` | anywhere | Every message between the page and the server (one file, checked with zod). Both sides import it, so they cannot disagree. |
+| Host | `src/host` | server (and the page, for a game on this computer) | `GameHost` runs one game: checks whose turn it is, plays actions with the rules, broadcasts what happened, plays the computer players, waits for every screen to show a step before the computer plays on, and replaces a player who went away. `Room` is a lobby (seats, map) that owns a game. `Hub` knows who is connected and routes messages to rooms. No network code. |
+| Server | `src/server` | Node | Opens the WebSocket and the HTTP port, reads the map files, serves the built game, limits message size and rate. Nothing about the game itself. |
+| Client | `src/client` | browser | The board, the side panel, the windows. It does not play the rules: it shows what the host reports and sends what the player chooses. |
+
+A game screen only knows a `GameLink` (`src/client/net`): either `localLink` (the host runs in the page: Start Game, no server needed, humans share the screen) or `remoteLink` (the host runs on the server: Play Online). The board, animations and side panel are the same in both.
+
 ## Requirements
 
 ### 1. Board
@@ -140,10 +152,19 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 A ladder and ranking for the multiplayer game.
 
 ### 11. Game modes
-- **Single player** against AI.
-- **Multiplayer** with other people and/or AI.
+- **Single player** against AI (on this computer, no server needed).
+- **Multiplayer** with other people and/or AI, on the game server (see *Online play*), or taking turns at one screen.
 - **Game setup** works like in Heroes of Might and Magic III: there is one slot per character (Lila, Luna, May, Jake, Alex, Zoro), and each slot is set to **Human**, **AI**, or **Empty**.
 - There is **one AI difficulty level** for now.
+
+### 12. Online play
+- **Play Online** (start menu): enter a name, then **Create a game** or **Join** with a four-letter code (or open a link like `/?room=ABCD`).
+- **Lobby:** the host sees the same seats as in New Game (a seat is **a person, the computer, or empty**) and the map list. A new room has the host on Lila and the computer on Luna. A friend who joins takes the first free seat (or stands up and only watches); anyone can **Sit here** on an empty seat or **Stand up**. The host sets seats to Computer or Empty, picks the map and presses **Start game** (2 to 6 players, at least one human). Everybody in the room, also someone who comes late, sees the same game; someone without a seat **watches**.
+- **During a game:** each person plays only their own character. The server rolls the dice and decides everything; the pages show it. While someone else (or the computer) plays you see "Waiting for Jake…". A **Leave game** button hands your character to the computer.
+- **Disconnects:** the page reconnects by itself (a banner says so) and the server puts the player back into the game, also after a reload (the room code is in the page address). If a player's connection is gone, their turn waits 30 seconds, and then the computer plays for them until they are back. A player who leaves for good is replaced by the computer for the rest of the game. A room nobody is connected to is removed after 10 minutes. (The disconnect rule is a first version: it does not say what the final ranking is for players who quit; see *Deferred decisions*.)
+- **After the game:** the ranking is shown; the host takes everybody back to the lobby (seats stay as they were) to play again.
+- **Identity:** no accounts yet. The browser keeps a random secret token and a name; the token is how the server recognises the player. `?as=bob` in the page address gives a tab its own identity, so one browser can play against itself.
+- **Not yet:** accounts and login, a leaderboard, saving finished games, a turn timer for players who are connected but idle, chat.
 
 ## Deferred decisions (to define later)
 
@@ -166,7 +187,8 @@ Not needed for the MVP. To be revisited after it.
 - [ ] **Story Collection:** how many stories are there, are they available in all languages, and are they tied to a map or a theme?
 - [ ] **Characters:** are they purely cosmetic, or do they have abilities?
 - [ ] **Accounts:** what login method will be used?
-- [ ] **Finished players in multiplayer:** what do they see while the others keep playing (watching the board, leaving early)? And what if a player quits or disconnects mid-game: do they get a rank?
+- [ ] **Finished players in multiplayer:** they keep watching the board for now. And what if a player quits or disconnects mid-game: do they get a rank? (For now the computer plays on in their place and the character gets a normal place.)
+- [ ] **Online:** a turn timer for connected but idle players; chat or emotes; spectator rules; what to do with a room that stays open for days.
 
 ## MVP / Prototype (draft)
 
@@ -180,7 +202,7 @@ Not needed for the MVP. To be revisited after it.
   - **Players:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Each row shows the **head** of the character (a round portrait with a ring in the character's color) on the left of the name. Characters are cosmetic.
   - **Map:** which map to play. The list shows every file in the `maps` folder by its `name` (sorted by name, so Map 42 comes first), and a new map file appears there by itself. Under the list, a **hint describes the chosen map**: its size and layout (for example "49 squares · 7 × 7 spiral") and a pill for every kind of square it has with the count (for example "Min Square ×8", "Mice Square ×3"). Hovering a pill says what that square does. The hint is **worked out from the map itself** (every square is asked what it is), so any future map, or any future kind of square, is listed automatically and nobody has to keep a list up to date.
   The window remembers the last choice, so "Change players" on the result screen reopens it as it was.
-- **Several humans:** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. Playing together online is out of scope until the server exists.
+- **Several humans:** with **Start Game** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. To play on different computers use **Play Online** (see *Online play*).
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
 - **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight** (every player starts with one), **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
@@ -193,17 +215,17 @@ Not needed for the MVP. To be revisited after it.
 - **Figures:** each player's figure is a flat round stand (wider than tall, in the character's color) with a paper cut-out of the character standing in it, like the cardboard figures of a board game. The six characters are drawn as anime-style teenagers (see *Character designs* below). The art is drawn in code (SVG) and is a first version that can be replaced by hand-made art later.
 - **Figures on a square:** a single figure stands exactly in the center of its square. When several figures share a square, they are spread out equally around the center, and the others make room when one arrives or leaves.
 - **Hotkeys:** Space rolls, 1 / 2 / 3 use the items, and all of them can be changed in Settings → Hotkeys (see *Game menus*).
-- **Screens:** start menu (→ Settings → Hotkeys) → New Game window → game → result screen (winner, "play again", "change players", "main menu"). The start menu shows Start Game, Character, Story Collection and Settings. **Start Game** (opens the New Game window) and **Settings** (Hotkeys only) work; Character and Story Collection are shown greyed out with "Coming soon".
+- **Screens:** start menu (→ Settings → Hotkeys) → New Game window → game → result screen (winner, "play again", "change players", "main menu"). The start menu shows Start Game, Play Online, Character, Story Collection and Settings. **Start Game** (opens the New Game window), **Play Online** (entry window → lobby → game, see *Online play*) and **Settings** (Hotkeys only) work; Character and Story Collection are shown greyed out with "Coming soon".
 
 ### Out of scope
-- Online multiplayer (humans on different devices), accounts, ladder and ranking
+- Accounts, ladder and ranking (online play with friends exists, see *Online play*)
 - All other special squares and all other special items (only Lucky Eight, Timo's Cannon, Energy Shield and Double Roll exist). There is no way to find items on the board yet, because the Good or Bad square is not built.
 - Other maps, themes, languages, and the story collection
 - Rewards (coins, gems, wins)
 - Sound and music
 - Real isometric 3D graphics and visual effects
 - Mobile and touch support
-- A server (the MVP runs entirely in the browser)
+- Hosting the server on the internet (it runs on your own computer for now)
 
 ### Character designs
 A first version, to be reviewed. Each character keeps the color used for the stand, the ring of the head in the New Game window, and the player list.
@@ -345,13 +367,14 @@ On a spiral map the walls are dark wood with a light top rail.
 **Adding a style later:** a theme is one file (the lights, the tile materials, how the top of a square is painted, the pictures, the base the board sits on, the colors of walls, ladders, snakes and effects) plus one line in the list of themes. Every kind of square must have an entry for its picture (or "none"), so a new kind of square cannot be added without deciding how it looks in every theme. Choosing a theme in the game itself (Settings > Theme) is not built yet.
 
 ### Tech stack
-- **Language:** TypeScript everywhere (client now, server later).
+- **Language:** TypeScript everywhere (client and server).
 - **Game rules:** a standalone TypeScript module with **no browser code**. It takes the map, the players, and a dice source, and returns the result of each turn. This is the part that later moves to the server. The dice source is injected, so tests can use fixed rolls. The rules handle any number of players (2–6) and the "last player left" ending, and are tested with 3 or more players, even though the MVP only plays with 2.
 - **Map files:** YAML, read with a YAML library and validated with a schema (for example zod) when loaded.
 - **Client:** Vite + Three.js with an orthographic (isometric-style) camera, using flat boxes as placeholders. This matches the final 3D isometric direction, so graphics can be upgraded without changing the game logic.
 - **UI screens** (game setup, result): plain HTML/CSS on top of the canvas.
 - **Tests:** Vitest for the rules module.
-- **Server (later):** Node.js with WebSockets, reusing the same rules module.
+- **Server:** Node.js with plain HTTP and WebSockets (`ws`), reusing the same rules module and host code (`src/host`). Messages are JSON, checked with zod. Server-side dice use Node's `crypto`, so players cannot predict them. Run with `tsx`, no build step for the server.
+- **Dev:** `npm run dev` starts the game server (restarting when its code or a map changes) and the Vite page server together. Vite passes `/ws` to the server.
 
 ### Done criteria
 The MVP is finished when:
@@ -372,11 +395,14 @@ None at the moment.
 
 ```bash
 npm install        # once
-npm run dev        # start the game at http://localhost:5173
-npm test           # rules tests (Vitest)
-npm run typecheck  # TypeScript, including a check that src/rules has no browser code
-npm run build      # production build into dist/
+npm run dev        # the game server (port 3001) and the page (http://localhost:5173), together
+npm test           # all tests (Vitest)
+npm run typecheck  # TypeScript, including checks that rules/protocol/host have no browser or Node code, and the server no browser code
+npm run build      # production build of the page into dist/
+npm start          # one program: the game server also serves the built page (after npm run build) at http://localhost:3001
 ```
+
+**Playing online on your own computer:** run `npm run dev`, open http://localhost:5173, click **Play Online**, **Create a game**, and send the link to a friend. To try it alone, open the link in a second tab with `&as=bob` added (a second identity). Friends on the same network: start with `HOST=0.0.0.0 npm start` (after `npm run build`) and send them `http://<your-ip>:3001/?room=CODE`. Settings of the server (environment variables): `PORT` (3001), `HOST` (127.0.0.1 = this computer only), `SNAKES_DEV=1` (developer shortcuts such as the **I** key), `MAPS_DIR`, `STATIC_DIR`, `ALLOWED_ORIGINS`.
 
 ## Notes
 - Custom icon/model for coins.

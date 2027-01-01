@@ -76,12 +76,13 @@ function menuList(entries: readonly MenuEntry[]): HTMLElement {
   return list;
 }
 
-/** The start menu, the first thing the player sees. Start Game opens the game setup. */
-export function menuScreen(onStart: () => void, onSettings: () => void): HTMLElement {
+/** The start menu, the first thing the player sees. Start Game opens the game setup; Play Online the online window. */
+export function menuScreen(onStart: () => void, onSettings: () => void, onOnline: () => void): HTMLElement {
   return panel(
     el('h1', 'menu-title', 'Snakes & Ladders'),
     menuList([
       { label: 'Start Game', action: onStart },
+      { label: 'Play Online', action: onOnline },
       { label: 'Character' },
       { label: 'Story Collection' },
       { label: 'Settings', action: onSettings },

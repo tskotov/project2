@@ -163,8 +163,9 @@ export class Hud {
     return stop;
   }
 
-  setWaiting(character: Character): void {
-    this.hint.textContent = `${character} is playing…`;
+  /** Shows who the game is waiting for (a computer player "is playing", a person at another screen is waited for). */
+  setWaiting(character: Character, person = false): void {
+    this.hint.textContent = person ? `Waiting for ${character}…` : `${character} is playing…`;
   }
 
   clearHint(): void {
@@ -188,12 +189,19 @@ export class Hud {
     this.renderFace(target, value, sides);
   }
 
+  /** The two dice of a Double Roll, while they are on the screen. */
+  private pair: { readonly box: HTMLElement; readonly dice: HTMLButtonElement[]; readonly values: readonly number[]; readonly sides: number } | null = null;
+  /** The die the player clicked, until the roll that was kept comes back from the game. */
+  private pickedIndex: number | null = null;
+
   /**
-   * A Double Roll: two dice tumble side by side and the player chooses which roll to keep, by clicking
-   * a die or pressing 1 or 2. Resolves with the index of the chosen roll (0 or 1), or -1 if the game is abandoned.
+   * A Double Roll: two dice tumble side by side (everybody who watches sees them). They stay until the
+   * roll that is kept arrives (`finishDoubleRoll`). `animate: false` puts them there at once (a screen that
+   * joins a game while the player is choosing).
    */
-  async chooseRoll(values: readonly number[], sides: number): Promise<number> {
-    const pair = el('div', 'dice-pair');
+  async showDoubleRoll(values: readonly number[], sides: number, animate = true): Promise<void> {
+    this.removePair();
+    const box = el('div', 'dice-pair');
     const dice = values.map((_, i) => {
       const die = el('button', 'die choice');
       die.type = 'button';
@@ -201,53 +209,85 @@ export class Hud {
       die.setAttribute('aria-label', `Roll ${i + 1}`);
       return die;
     });
-    pair.append(...dice);
+    box.append(...dice);
     this.die.hidden = true;
-    this.die.before(pair);
-    this.hint.textContent = 'Double Roll!';
-    await Promise.all(dice.map((die, i) => this.tumble(die, values[i] ?? 1, sides)));
-    await sleep(200);
+    this.die.before(box);
+    this.pair = { box, dice, values, sides };
+    this.pickedIndex = null;
+    if (animate) {
+      this.hint.textContent = 'Double Roll!';
+      await Promise.all(dice.map((die, i) => this.tumble(die, values[i] ?? 1, sides)));
+      await sleep(200);
+    } else {
+      dice.forEach((die, i) => this.renderFace(die, values[i] ?? 1, sides));
+    }
+  }
 
+  /**
+   * The player whose turn it is chooses which roll to keep, by clicking a die (or pressing 1 or 2). Resolves
+   * with the index of the chosen roll (0 or 1), or -1 if the choice is abandoned (`abandonChoice`).
+   */
+  async pickRoll(values: readonly number[], sides: number): Promise<number> {
+    if (!this.pair) await this.showDoubleRoll(values, sides, false);
+    const pair = this.pair;
+    if (!pair) return -1;
     this.hint.textContent = 'Keep which roll? Click a die (or press 1 or 2).';
-    const index = await new Promise<number>((resolve) => {
+    return new Promise<number>((resolve) => {
       const done = (choice: number): void => {
         window.removeEventListener('keydown', onKey);
         this.abortChoice = null;
+        if (choice >= 0) {
+          this.pickedIndex = choice;
+          pair.dice.forEach((die, i) => {
+            die.disabled = true;
+            die.classList.toggle('kept', i === choice);
+          });
+        }
+        this.hint.textContent = '';
         resolve(choice);
       };
       const onKey = (event: KeyboardEvent): void => {
         if (event.ctrlKey || event.metaKey || event.altKey || this.blocked) return;
         const choice = event.key === '1' ? 0 : event.key === '2' ? 1 : -1;
-        if (choice < 0 || choice >= dice.length) return;
+        if (choice < 0 || choice >= pair.dice.length) return;
         event.preventDefault();
         done(choice);
       };
-      dice.forEach((die, i) => {
+      pair.dice.forEach((die, i) => {
         die.disabled = false;
         die.addEventListener('click', () => {
           if (!this.blocked) done(i);
         });
       });
       window.addEventListener('keydown', onKey);
-      dice[0]?.focus();
+      pair.dice[0]?.focus();
       this.abortChoice = () => done(-1);
     });
+  }
 
-    if (index >= 0) {
-      dice.forEach((die, i) => {
+  /** The roll that was kept is known: mark it, drop the other die, and show the kept roll as the die of the turn. */
+  async finishDoubleRoll(value: number, from: readonly number[], sides: number, instant = false): Promise<void> {
+    const pair = this.pair;
+    if (pair && !instant) {
+      const index = this.pickedIndex ?? Math.max(0, from.indexOf(value));
+      pair.dice.forEach((die, i) => {
         die.disabled = true;
         die.classList.add(i === index ? 'kept' : 'dropped');
       });
       await sleep(600);
     }
-    pair.remove();
-    this.die.hidden = false;
-    if (index >= 0) this.renderFace(this.die, values[index] ?? 1, sides);
-    this.hint.textContent = '';
-    return index;
+    this.removePair();
+    this.renderFace(this.die, value, sides);
   }
 
-  /** Leaves a Double Roll choice that is waiting (the game is abandoned). */
+  private removePair(): void {
+    this.pair?.box.remove();
+    this.pair = null;
+    this.pickedIndex = null;
+    this.die.hidden = false;
+  }
+
+  /** Leaves a Double Roll choice that is waiting (the game is abandoned, or something else happened first). */
   private abortChoice: (() => void) | null = null;
 
   abandonChoice(): void {
@@ -261,6 +301,11 @@ export class Hud {
   }
 
   private showFace(value: number, sides: number): void {
+    this.renderFace(this.die, value, sides);
+  }
+
+  /** Shows a roll at once, without the tumbling. */
+  setDie(value: number, sides: number): void {
     this.renderFace(this.die, value, sides);
   }
 

@@ -6,3 +6,5 @@ export * from './game.js';
 export * from './setup.js';
 export * from './items.js';
 export * from './squares.js';
+export * from './mapset.js';
+export * from './session.js';

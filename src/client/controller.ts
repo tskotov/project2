@@ -3,24 +3,20 @@ import {
   STASH_SIZE,
   canUseItem,
   cannonTargets,
-  createGame,
   currentPlayer,
-  giveItem,
-  mathRng,
+  fromSnapshot,
   nextFreeSlot,
-  playTurn,
-  rollTwice,
-  useItem,
+  type Action,
   type Character,
   type GameEvent,
   type GameState,
   type ItemId,
-  type MapDef,
   type PlayerSetup,
   type PlayerState,
-  type Rng,
   type Stash,
 } from '../rules/index.js';
+import type { Batch } from '../protocol/index.js';
+import type { GameLink } from './net/link.js';
 import { Board } from './board.js';
 import { Hud } from './hud.js';
 import { ITEM_INFO } from './itemArt.js';
@@ -30,7 +26,6 @@ import { describeSquare } from './squareInfo.js';
 import { SquareTip } from './squareTip.js';
 import { getTheme, type Theme } from './theme/index.js';
 
-const AI_THINK_MS = 700;
 const AFTER_TURN_MS = 250;
 const RESULT_DELAY_MS = 900;
 
@@ -109,7 +104,12 @@ export interface GameCallbacks {
   chooseDevItem(items: readonly ItemId[]): Promise<ItemId | null>;
 }
 
-/** Runs one game: turns, items, AI, animations, and the side panel. */
+/**
+ * The game screen: the board, the side panel and the item bar. It does not play the rules. It shows what
+ * the game host reports (`GameLink.onBatch`: events to replay as animations, then the new state), and when it
+ * is the turn of a character this screen plays, it asks the player and sends what they chose (`GameLink.send`).
+ * The host is the game server, or the same code running in the page for a game on this computer.
+ */
 export class GameController {
   readonly board: Board;
   readonly hud: Hud;
@@ -117,30 +117,44 @@ export class GameController {
   private readonly squareTip = new SquareTip();
   /** While events are replayed, the players with the changes shown so far (null = the real state). */
   private shown: readonly PlayerState[] | null = null;
+  /** The game as of the last step that was fully shown. */
   private state: GameState;
-  private stopped = false;
+  private lastSeq: number;
+  /** Steps that arrived while an earlier one is still being shown. */
+  private readonly queue: Batch[] = [];
+  private pumping = false;
+  /** An action was sent and its result has not arrived yet: the player cannot act again. */
+  private awaitingResult = false;
+  /** Switches off whatever the player can do right now (roll button, item keys, a pending choice). */
+  private cancelInput: (() => void) | null = null;
   private readonly soleHuman: Character | null;
   /** A dialog is open (full stash, item list) or a target is being picked: the roll is on hold. */
   private busy = false;
   /** Set while the player picks a square for an item; aborting cancels the pick. */
   private pickAbort: AbortController | null = null;
+  private stopped = false;
+  /** Steps were shown without animation (the tab was hidden), so the figures on the board may be in the wrong place. */
+  private boardStale = false;
+  private overTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly unsubscribe: (() => void)[] = [];
   private readonly targetBanner = document.createElement('div');
 
   constructor(
     private readonly boardContainer: HTMLElement,
     hudContainer: HTMLElement,
-    map: MapDef,
-    players: readonly PlayerSetup[],
+    private readonly link: GameLink,
     private readonly callbacks: GameCallbacks,
-    private readonly rng: Rng = mathRng(),
     theme: Theme = getTheme(),
   ) {
-    this.state = createGame(map, players);
-    const humans = this.state.players.filter((p) => p.kind === 'human');
-    this.soleHuman = humans.length === 1 ? (humans[0]?.character ?? null) : null;
+    this.state = link.initial;
+    this.lastSeq = link.initialSeq;
+    this.soleHuman = link.controls.size === 1 ? ([...link.controls][0] ?? null) : null;
+    const { map } = this.state;
 
     this.board = new Board(boardContainer, map, theme);
     this.board.setPlayers(this.state.players);
+    // A game joined in the middle: the shields that are up are shown.
+    for (const player of this.state.players) if (player.shielded) void this.board.shieldUp(player.character);
     boardContainer.append(this.itemBar.root, this.squareTip.root);
     this.board.onHover((square) =>
       this.squareTip.show(square ?? 0, square === null ? null : describeSquare(map, square)),
@@ -149,104 +163,207 @@ export class GameController {
     hudContainer.replaceChildren(this.hud.root);
     this.refresh();
     this.hud.log(this.welcome(), true);
-    if (import.meta.env.DEV) this.hud.log('Dev shortcut: press I to add an item to the current player.');
+    if (link.dev) this.hud.log('Dev shortcut: press I to add an item to the current player.');
   }
 
-  /** Plays the game until it is over, or until stop() is called. */
-  async run(): Promise<void> {
-    while (!this.state.over && !this.stopped) {
-      const player = currentPlayer(this.state);
-      if (player.kind === 'human') {
-        // Use an item first if you like (one per turn), then roll.
-        for (;;) {
-          const action = await this.waitForHumanAction(player);
-          if (this.stopped) return;
-          if (action.kind === 'roll') break;
-          await this.useItemInSlot(action.slot);
-          if (this.stopped) return;
-        }
-        // An item can end the turn: the game is over, or the player was blasted to the finish.
-        if (this.state.over || currentPlayer(this.state).character !== player.character) {
-          this.hud.clearHint();
-          this.refresh();
-          await sleep(AFTER_TURN_MS);
-          continue;
-        }
-      } else {
-        // The AI ignores items for now.
-        this.hud.setWaiting(player.character);
-        await sleep(AI_THINK_MS);
-      }
-      if (this.stopped) return;
-
-      // A Double Roll: roll two dice and let a human choose (the computer never has one).
-      let keep: number | undefined;
-      if (player.kind === 'human' && this.state.turn.doubleRoll) {
-        keep = await this.rollAndChoose();
-        if (this.stopped) return;
-      }
-      const { state, events } = playTurn(this.state, this.rng, keep);
-      for (const event of events) {
-        if (this.stopped) return;
-        await this.play(event);
-      }
-      this.state = state;
-      this.hud.clearHint();
-      this.refresh();
-      await sleep(AFTER_TURN_MS);
-    }
-
-    if (this.state.over && !this.stopped) {
-      await sleep(RESULT_DELAY_MS);
-      const ranking = [...this.state.players]
-        .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
-        .map((p) => ({ character: p.character, kind: p.kind }));
-      if (!this.stopped) this.callbacks.onGameOver(ranking);
-    }
-  }
-
-  /** A Double Roll: rolls two dice, shows both, and waits for the player to choose. Resolves with 0 or 1 (-1: abandoned). */
-  private async rollAndChoose(): Promise<number | undefined> {
-    const rolled = rollTwice(this.state, this.rng);
-    this.state = rolled.state;
-    for (const event of rolled.events) await this.play(event);
-    const { rolls } = this.state.turn;
-    if (!rolls) return undefined;
-    const keep = await this.hud.chooseRoll(rolls, this.state.turn.diceSides);
-    return keep < 0 ? undefined : keep;
+  /** Starts listening to the game and, when it is this screen's turn, lets the player act. */
+  start(): void {
+    this.unsubscribe.push(
+      this.link.onBatch((batch) => this.enqueue(batch)),
+      this.link.onError((message) => this.rejected(message)),
+    );
+    // Coming back to a tab that was hidden: put the figures where they are now.
+    const onVisible = (): void => {
+      if (!document.hidden && !this.pumping) this.syncBoard();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    this.unsubscribe.push(() => document.removeEventListener('visibilitychange', onVisible));
+    const { rolls, diceSides } = this.state.turn;
+    if (rolls) void this.hud.showDoubleRoll(rolls, diceSides, false);
+    // The board is shown: the game may go on (the computer plays when it is its turn).
+    this.link.ack(this.lastSeq);
+    this.idle();
   }
 
   /** Abandons the game (for example when the player starts a new one). */
   stop(): void {
     this.stopped = true;
+    this.cancelInput?.();
+    this.cancelInput = null;
+    for (const off of this.unsubscribe.splice(0)) off();
+    this.link.close();
     this.hud.abandonChoice();
     this.pickAbort?.abort();
+    if (this.overTimer) clearTimeout(this.overTimer);
     this.board.dispose();
     this.itemBar.root.remove();
     this.squareTip.root.remove();
     this.targetBanner.remove();
   }
 
-  /**
-   * A player picks up an item. With a free slot it is added. With a full stash a human chooses
-   * (drop the new item, or replace one they hold), and the AI drops the new item.
-   */
-  async giveItemTo(character: Character, item: ItemId): Promise<void> {
-    const player = this.state.players.find((p) => p.character === character);
-    if (!player) return;
+  // -- what the host reports ------------------------------------------------------------------------
 
-    let whenFull: 'drop' | { readonly replace: number } = 'drop';
-    if (nextFreeSlot(player.items) === null && player.kind === 'human') {
-      this.setBusy(true);
-      whenFull = await this.callbacks.chooseForFullStash(character, item, player.items);
-      this.setBusy(false);
-      if (this.stopped) return;
+  private enqueue(batch: Batch): void {
+    if (this.stopped || batch.seq <= this.lastSeq) return;
+    this.awaitingResult = false;
+    this.queue.push(batch);
+    // Whatever the player was about to do is out of date now.
+    this.cancelInput?.();
+    this.cancelInput = null;
+    void this.pump();
+  }
+
+  /** Shows the queued steps one after the other. */
+  private async pump(): Promise<void> {
+    if (this.pumping) return;
+    this.pumping = true;
+    try {
+      for (let batch = this.queue.shift(); batch && !this.stopped; batch = this.queue.shift()) {
+        await this.replay(batch);
+      }
+    } finally {
+      this.pumping = false;
     }
-    // The stash may have changed while the dialog was open, so give from the latest state.
-    const given = giveItem(this.state, character, item, whenFull);
-    this.state = given.state;
-    for (const event of given.events) await this.play(event);
+    if (!this.stopped) this.idle();
+  }
+
+  /** Plays the events of one step as animations, then takes over the new state and tells the host it was shown. */
+  private async replay(batch: Batch): Promise<void> {
+    const before = this.state;
+    // A hidden tab does not run animations (the browser pauses them), and the game would wait for it: skip them.
+    const quick = document.hidden;
+    if (!quick) this.syncBoard();
+    for (const event of batch.events) {
+      if (this.stopped) return;
+      if (quick) this.playQuick(event);
+      else await this.play(event);
+    }
+    if (this.stopped) return;
+    if (quick) this.boardStale = true;
+    this.state = fromSnapshot(before.map, batch.state);
+    this.lastSeq = batch.seq;
+    this.hud.clearHint();
     this.refresh();
+    // A turn passed: a short pause before the next one.
+    if (!quick && (this.state.over || this.state.current !== before.current)) await sleep(AFTER_TURN_MS);
+    if (!this.stopped) this.link.ack(batch.seq);
+  }
+
+  /** Puts the figures and the shields where the game says they are (after steps were shown without animation). */
+  private syncBoard(): void {
+    if (!this.boardStale || this.stopped) return;
+    this.boardStale = false;
+    this.board.setPlayers(this.state.players);
+    for (const player of this.state.players) if (player.shielded) void this.board.shieldUp(player.character);
+  }
+
+  /** The host refused what the player asked for (for example because it was not their turn any more). */
+  private rejected(message: string): void {
+    if (this.stopped) return;
+    this.awaitingResult = false;
+    this.hud.log(message, true);
+    this.idle();
+  }
+
+  // -- what the player can do --------------------------------------------------------------------------
+
+  /** Called when nothing is being shown: if it is the turn of a character this screen plays, lets the player act. */
+  private idle(): void {
+    if (this.stopped || this.pumping || this.awaitingResult || this.queue.length > 0) return;
+    this.cancelInput?.();
+    this.cancelInput = null;
+    const { state } = this;
+    if (state.over) {
+      this.reportOver();
+      return;
+    }
+    const player = currentPlayer(state);
+    if (player.kind === 'human' && this.link.controls.has(player.character)) {
+      if (state.turn.rolls) this.beginChoice();
+      else this.beginTurn(player);
+    } else {
+      this.hud.setWaiting(player.character, player.kind === 'human');
+    }
+  }
+
+  private reportOver(): void {
+    if (this.overTimer) return;
+    this.overTimer = setTimeout(() => {
+      if (this.stopped) return;
+      const ranking = [...this.state.players]
+        .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
+        .map((p) => ({ character: p.character, kind: p.kind }));
+      this.callbacks.onGameOver(ranking);
+    }, RESULT_DELAY_MS);
+  }
+
+  /** Sends what the player chose and waits for the host's answer. */
+  private send(action: Action): void {
+    this.awaitingResult = true;
+    this.hud.clearHint();
+    this.link.send(action);
+  }
+
+  /** After a Double Roll: the player chooses which of the two rolls to keep. */
+  private beginChoice(): void {
+    const { rolls, diceSides } = this.state.turn;
+    if (!rolls) return;
+    this.cancelInput = () => this.hud.abandonChoice();
+    void this.hud.pickRoll(rolls, diceSides).then((keep) => {
+      if (keep < 0 || this.stopped) return;
+      this.cancelInput = null;
+      this.send({ type: 'choose_roll', keep });
+    });
+  }
+
+  /** The start of a turn: the player rolls, or uses an item first (one per turn). */
+  private beginTurn(player: PlayerState): void {
+    const state = this.state;
+    const canUse = [...Array(STASH_SIZE).keys()].some((slot) => canUseItem(state, slot));
+    const { diceSides } = state.turn;
+    const hotkeys = getHotkeys();
+    const rollKey = keyLabel(hotkeys.roll);
+    const itemKeys = [hotkeys.item1, hotkeys.item2, hotkeys.item3].map(keyLabel).join(', ');
+    const hint =
+      (player.character === this.soleHuman
+        ? `Your turn! Click the dice or press ${rollKey}.`
+        : `${player.character}, it's your turn! Click the dice or press ${rollKey}.`) +
+      (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ` Or use an item first (keys ${itemKeys}).` : '');
+
+    const onDevKey = (event: KeyboardEvent): void => {
+      // The dev shortcut gives way to a hotkey that has been set to I.
+      if (event.key.toLowerCase() === 'i' && !this.busy && !actionForKey(getHotkeys(), 'i')) {
+        chosen();
+        void this.devAddItem(player.character);
+      }
+    };
+    // The item hotkeys (1, 2, 3 by default) do the same as clicking the item.
+    const onItemKey = (event: KeyboardEvent): void => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      const slot = itemSlotOf(actionForKey(getHotkeys(), event.key));
+      if (slot === null || this.busy || !canUseItem(state, slot)) return;
+      event.preventDefault();
+      done({ kind: 'item', slot });
+    };
+    const chosen = (): void => {
+      stopRoll();
+      stopUse();
+      window.removeEventListener('keydown', onDevKey);
+      window.removeEventListener('keydown', onItemKey);
+      if (this.cancelInput === chosen) this.cancelInput = null;
+    };
+    const done = (action: HumanAction): void => {
+      chosen();
+      if (action.kind === 'roll') this.send({ type: 'roll' });
+      else void this.useItemInSlot(action.slot);
+    };
+    const stopRoll = this.hud.enableRoll(hint, () => done({ kind: 'roll' }));
+    const stopUse = this.itemBar.enableUse((slot) => {
+      if (!this.busy && canUseItem(state, slot)) done({ kind: 'item', slot });
+    });
+    window.addEventListener('keydown', onItemKey);
+    if (this.link.dev) window.addEventListener('keydown', onDevKey);
+    this.cancelInput = chosen;
   }
 
   /**
@@ -255,26 +372,28 @@ export class GameController {
    */
   private async useItemInSlot(slot: number): Promise<void> {
     const item = currentPlayer(this.state).items[slot];
-    if (!item) return;
+    if (!item) {
+      this.idle();
+      return;
+    }
     let square: number | undefined;
     if (ITEMS[item].targeting === 'occupied_square') {
       const picked = await this.pickSquare(cannonTargets(this.state));
-      if (picked === null) return;
+      if (picked === null) {
+        this.idle(); // cancelled: back to the start of the turn
+        return;
+      }
       square = picked;
     }
-    const used = useItem(this.state, slot, this.rng, { square });
-    this.state = used.state;
-    for (const event of used.events) {
-      if (this.stopped) return;
-      await this.play(event);
-    }
-    this.refresh();
+    if (this.stopped) return;
+    this.send({ type: 'use_item', slot, square });
   }
 
   /** The player clicks one of `squares` on the board. Resolves with the square, or null when cancelled. */
   private async pickSquare(squares: readonly number[]): Promise<number | null> {
     const abort = new AbortController();
     this.pickAbort = abort;
+    this.cancelInput = () => abort.abort();
     this.setBusy(true);
     this.hud.clearHint();
 
@@ -295,59 +414,30 @@ export class GameController {
     window.removeEventListener('keydown', onKey);
     this.targetBanner.remove();
     this.pickAbort = null;
+    this.cancelInput = null;
     this.setBusy(false);
     return square;
   }
 
-  /** Dev shortcut: pick an item from the map's list and add it to the player's stash. */
+  /** Dev shortcut: pick an item from the map's list and add it to the current player's stash. */
   private async devAddItem(character: Character): Promise<void> {
     this.setBusy(true);
     const item = await this.callbacks.chooseDevItem(this.state.map.items);
     this.setBusy(false);
-    if (item && !this.stopped) await this.giveItemTo(character, item);
-  }
-
-  private waitForHumanAction(player: PlayerState): Promise<HumanAction> {
-    return new Promise((resolve) => {
-      const canUse = [...Array(STASH_SIZE).keys()].some((slot) => canUseItem(this.state, slot));
-      const { diceSides } = this.state.turn;
-      const hotkeys = getHotkeys();
-      const rollKey = keyLabel(hotkeys.roll);
-      const itemKeys = [hotkeys.item1, hotkeys.item2, hotkeys.item3].map(keyLabel).join(', ');
-      const hint =
-        (player.character === this.soleHuman
-          ? `Your turn! Click the dice or press ${rollKey}.`
-          : `${player.character}, it's your turn! Click the dice or press ${rollKey}.`) +
-        (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ` Or use an item first (keys ${itemKeys}).` : '');
-
-      const onDevKey = (event: KeyboardEvent): void => {
-        // The dev shortcut gives way to a hotkey that has been set to I.
-        if (event.key.toLowerCase() === 'i' && !this.busy && !actionForKey(getHotkeys(), 'i')) {
-          void this.devAddItem(player.character);
-        }
-      };
-      // The item hotkeys (1, 2, 3 by default) do the same as clicking the item.
-      const onItemKey = (event: KeyboardEvent): void => {
-        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-        const slot = itemSlotOf(actionForKey(getHotkeys(), event.key));
-        if (slot === null || this.busy || !canUseItem(this.state, slot)) return;
-        event.preventDefault();
-        done({ kind: 'item', slot });
-      };
-      const done = (action: HumanAction): void => {
-        stopRoll();
-        stopUse();
-        window.removeEventListener('keydown', onDevKey);
-        window.removeEventListener('keydown', onItemKey);
-        resolve(action);
-      };
-      const stopRoll = this.hud.enableRoll(hint, () => done({ kind: 'roll' }));
-      const stopUse = this.itemBar.enableUse((slot) => {
-        if (!this.busy && canUseItem(this.state, slot)) done({ kind: 'item', slot });
-      });
-      window.addEventListener('keydown', onItemKey);
-      if (import.meta.env.DEV) window.addEventListener('keydown', onDevKey);
-    });
+    if (!item || this.stopped) {
+      this.idle();
+      return;
+    }
+    // A full stash: a human chooses what to drop (the new item, or one they hold).
+    const player = this.state.players.find((p) => p.character === character);
+    let whenFull: 'drop' | { readonly replace: number } = 'drop';
+    if (player && nextFreeSlot(player.items) === null) {
+      this.setBusy(true);
+      whenFull = await this.callbacks.chooseForFullStash(character, item, player.items);
+      this.setBusy(false);
+      if (this.stopped) return;
+    }
+    this.send({ type: 'dev_give_item', item, replace: whenFull === 'drop' ? undefined : whenFull.replace });
   }
 
   private setBusy(busy: boolean): void {
@@ -362,7 +452,7 @@ export class GameController {
     const current = state.over ? null : currentPlayer(state);
     this.hud.update(state.players, current);
     const usable = new Set<number>();
-    if (current?.kind === 'human') {
+    if (current && current.kind === 'human' && this.link.controls.has(current.character)) {
       for (let slot = 0; slot < STASH_SIZE; slot++) if (canUseItem(state, slot)) usable.add(slot);
     }
     this.itemBar.setKeyLabels(this.keyLabels());
@@ -379,7 +469,8 @@ export class GameController {
     const humans = this.state.players.filter((p) => p.kind === 'human').map((p) => p.character);
     const ais = this.state.players.filter((p) => p.kind === 'ai').map((p) => p.character);
     const parts: string[] = [];
-    parts.push(this.soleHuman ? `You are ${this.soleHuman}.` : `Humans: ${humans.join(', ')}.`);
+    if (this.link.controls.size === 0) parts.push('You are watching this game.');
+    else parts.push(this.soleHuman ? `You are ${this.soleHuman}.` : `Humans: ${humans.join(', ')}.`);
     if (ais.length > 0) parts.push(`AI: ${ais.join(', ')}.`);
     return `${parts.join(' ')} Good luck!`;
   }
@@ -396,15 +487,35 @@ export class GameController {
     this.itemBar.show(current, new Set());
   }
 
-  private async play(event: GameEvent): Promise<void> {
+  private logEvent(event: GameEvent): void {
     const message = describe(event, this.soleHuman);
+    if (!message) return;
+    const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_');
+    this.hud.log(message, highlight);
+  }
+
+  /** The same as `play`, without animations: for a hidden tab. Only the log and the dice are updated. */
+  private playQuick(event: GameEvent): void {
+    this.logEvent(event);
+    if (event.type === 'double_roll') void this.hud.showDoubleRoll(event.values, event.sides, false);
+    if (event.type === 'roll') {
+      if (event.from) void this.hud.finishDoubleRoll(event.value, event.from, event.sides, true);
+      else this.hud.setDie(event.value, event.sides);
+    }
+    if (event.type === 'mouse_stole') this.showStolen(event.character, event.slot);
+  }
+
+  private async play(event: GameEvent): Promise<void> {
     if (event.type === 'roll' && !event.from) {
       await this.hud.showRoll(event.value, event.sides);
     }
-    if (message) {
-      const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_');
-      this.hud.log(message, highlight);
+    if (event.type === 'double_roll') {
+      await this.hud.showDoubleRoll(event.values, event.sides);
     }
+    if (event.type === 'roll' && event.from) {
+      await this.hud.finishDoubleRoll(event.value, event.from, event.sides);
+    }
+    this.logEvent(event);
     if (event.type === 'mouse_stole') {
       await this.board.mouseVisit(event.character, event.item, () => this.showStolen(event.character, event.slot));
     }

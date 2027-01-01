@@ -1,10 +1,13 @@
-import { MapValidationError, playersFromSeats, type MapDef } from '../rules/index.js';
+import { MapValidationError, type MapDef, type PlayerSetup } from '../rules/index.js';
 import './style.css';
-import { GameController } from './controller.js';
+import { GameController, type GameCallbacks } from './controller.js';
 import { preloadEmblems } from './faceTexture.js';
 import { preloadFigures } from './figures.js';
 import { getHotkeys, saveHotkeys } from './hotkeys.js';
 import { loadMaps } from './maps.js';
+import type { GameLink } from './net/link.js';
+import { localLink } from './net/localLink.js';
+import { OnlineFlow } from './onlineFlow.js';
 import { themeFromLocation } from './theme/index.js';
 import {
   fullStashScreen,
@@ -48,13 +51,14 @@ preloadFigures();
 const theme = themeFromLocation(window.location.search);
 void preloadEmblems(theme);
 
-let current: GameController | null = null;
+/** What is running now: a game on this computer, or the online flow. */
+let current: { stop(): void } | null = null;
 
 function showMenu(): void {
   current?.stop();
   current = null;
   hudContainer.replaceChildren();
-  overlay.replaceChildren(menuScreen(showSetup, showSettings));
+  overlay.replaceChildren(menuScreen(showSetup, showSettings, () => startOnline(null)));
 }
 
 /** The Settings menu (opened from the start menu). */
@@ -73,7 +77,7 @@ function showSetup(): void {
   current = null;
   hudContainer.replaceChildren();
   overlay.replaceChildren(
-    menuScreen(showSetup, showSettings),
+    menuScreen(showSetup, showSettings, () => startOnline(null)),
     setupScreen(
       setup,
       maps,
@@ -86,15 +90,9 @@ function showSetup(): void {
   );
 }
 
-function startGame(): void {
-  current?.stop();
-  overlay.replaceChildren();
-  const map = maps.find((m) => m.id === setup.mapId) ?? maps[0];
-  if (!map) return;
-  const game = new GameController(boardContainer, hudContainer, map, playersFromSeats(setup.seats), {
-    onGameOver(ranking) {
-      overlay.replaceChildren(resultScreen(ranking, startGame, showSetup, showMenu));
-    },
+/** What the game screen asks of the page: dialogs for choices in the middle of a game. */
+function dialogs(): Omit<GameCallbacks, 'onGameOver'> {
+  return {
     chooseForFullStash(character, item, stash) {
       return new Promise((resolve) => {
         overlay.replaceChildren(
@@ -115,9 +113,41 @@ function startGame(): void {
         );
       });
     },
-  }, undefined, theme);
-  current = game;
-  void game.run();
+  };
 }
 
-showMenu();
+/** Makes the game screen for a link (a game on this computer or on the server) and starts it. */
+function makeGame(link: GameLink, onGameOver: (ranking: readonly PlayerSetup[]) => void): GameController {
+  const game = new GameController(boardContainer, hudContainer, link, { ...dialogs(), onGameOver }, theme);
+  game.start();
+  return game;
+}
+
+/** A game on this computer (no server needed): the humans share the screen. */
+function startGame(): void {
+  current?.stop();
+  overlay.replaceChildren();
+  const map = maps.find((m) => m.id === setup.mapId) ?? maps[0];
+  if (!map) return;
+  const link = localLink(map, setup.seats, { dev: import.meta.env.DEV });
+  current = makeGame(link, (ranking) => {
+    overlay.replaceChildren(resultScreen(ranking, startGame, showSetup, showMenu));
+  });
+}
+
+/** Playing with friends on the game server. `code` is a room to join (from the page address). */
+function startOnline(code: string | null): void {
+  current?.stop();
+  hudContainer.replaceChildren();
+  const flow = new OnlineFlow(
+    { overlay, hud: hudContainer, makeGame, onExit: showMenu },
+    code,
+  );
+  current = flow;
+  void flow.start();
+}
+
+// A link like ?room=ABCD brings a friend straight into that online game.
+const roomInLink = new URLSearchParams(window.location.search).get('room');
+if (roomInLink) startOnline(roomInLink);
+else showMenu();

@@ -894,3 +894,104 @@ button.key {
 .dice-pair[hidden] {
   display: none;
 }
+
+/* ---- online play: entry window, lobby, connection banner ---- */
+
+.screen-box input[type='text'] {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.join-row,
+.share {
+  display: flex;
+  gap: 8px;
+}
+
+.join-row .room-code {
+  width: 8em;
+  text-align: center;
+  letter-spacing: 0.2em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.share input {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.seat-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat .segmented .chip {
+  min-width: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.away {
+  color: #b54708;
+}
+
+.people {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.conn-banner {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 0 0 12px 12px;
+  background: #b54708;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 30;
+  max-width: min(480px, 90vw);
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #25303f;
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+.online-leave {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  z-index: 5;
+  padding: 5px 12px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.online-leave:hover {
+  opacity: 1;
+}
