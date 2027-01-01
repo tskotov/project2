@@ -18,6 +18,8 @@ npx vitest run src/rules/game.test.ts           # one test file
 npx vitest run -t "chain effects"               # tests matching a name
 npm run typecheck    # tsc for the whole project + tsconfig.rules.json (rules/protocol/host: no DOM, no Node) + tsconfig.server.json (no DOM)
 npm run build        # typecheck + production build
+npm run build:server # the server compiled to dist-server/index.js (esbuild; what the Docker image runs)
+fly deploy --ha=false --remote-only   # deploy to Fly.io (app square-go, see README "Deployment"); one machine only, rooms live in memory
 ```
 
 There is no linter configured.

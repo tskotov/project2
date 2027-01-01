@@ -225,7 +225,7 @@ Not needed for the MVP. To be revisited after it.
 - Sound and music
 - Real isometric 3D graphics and visual effects
 - Mobile and touch support
-- Hosting the server on the internet (it runs on your own computer for now)
+- Accounts, a database and automatic deploys (the server itself is online, see *Deployment*)
 
 ### Character designs
 A first version, to be reviewed. Each character keeps the color used for the stand, the ring of the head in the New Game window, and the player list.
@@ -403,6 +403,16 @@ npm start          # one program: the game server also serves the built page (af
 ```
 
 **Playing online on your own computer:** run `npm run dev`, open http://localhost:5173, click **Play Online**, **Create a game**, and send the link to a friend. To try it alone, open the link in a second tab with `&as=bob` added (a second identity). Friends on the same network: start with `HOST=0.0.0.0 npm start` (after `npm run build`) and send them `http://<your-ip>:3001/?room=CODE`. Settings of the server (environment variables): `PORT` (3001), `HOST` (127.0.0.1 = this computer only), `SNAKES_DEV=1` (developer shortcuts such as the **I** key), `MAPS_DIR`, `STATIC_DIR`, `ALLOWED_ORIGINS`.
+
+### Deployment (Fly.io)
+The game runs on [Fly.io](https://fly.io) as the app `square-go` in Frankfurt (`fra`; Amsterdam is closed for new machines): https://square-go.fly.dev, and at https://snakes.ibgp.uk (DNS records at Cloudflare, set to "DNS only"; Fly issues and renews the HTTPS certificate).
+- **What runs:** one Docker image (`Dockerfile`): the built page plus the server compiled to one JavaScript file (`npm run build:server`, esbuild). One always-on machine, `shared-cpu-1x` with 512 MB (`fly.toml`). Fly ends TLS (HTTPS / `wss://`) and forwards to port 8080; `/health` is the health check.
+- **One machine only:** rooms live in the server's memory, so a second machine would be a separate world. Always deploy with `--ha=false`. A deploy restarts the server and ends games that are running.
+- **Deploy:** `fly deploy --ha=false --remote-only` (Fly builds the image on its own servers; needs `flyctl` and `fly auth login`). The installer at https://fly.io/install.sh gives a prebuilt `flyctl`.
+- **Settings:** in `fly.toml` (`[env]`): `HOST=0.0.0.0`, `PORT=8080`, `ALLOWED_ORIGINS` (pages that may connect; add a new domain here).
+- **Domain:** `fly certs add <name>`, then add the `A` and `AAAA` records it prints (`fly ips list`); `fly certs check <name>` shows progress.
+- **Look at it:** `fly status`, `fly logs`, `curl https://square-go.fly.dev/health`.
+- **Check the image locally:** `docker build -t square-go .` then `docker run --rm -p 8080:8080 square-go` (Podman works too).
 
 ## Notes
 - Custom icon/model for coins.

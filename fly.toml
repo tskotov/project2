@@ -1,7 +1,7 @@
 # Fly.io settings for the game server. Deploy with: fly deploy --ha=false
 # (one machine only: rooms live in the server's memory, so a second machine would be a separate world)
 app = "square-go"
-primary_region = "ams"
+primary_region = "fra"
 
 [build]
 
