@@ -20,6 +20,9 @@ export const SPECIAL_TYPES = [
   'miss_a_turn',
   'swap_with_loser',
   'mice',
+  'gift_box',
+  'quicksand',
+  'campfire',
 ] as const;
 export type SpecialType = (typeof SPECIAL_TYPES)[number];
 
@@ -117,17 +120,23 @@ export interface GameSettings {
   readonly firstBonusTurn: number;
 }
 
-/** A player is choosing a bonus item (or choosing not to): the turn waits until every pick is done. */
+/** A player is choosing an item (or choosing not to): the turn waits until every pick is done. */
 export interface PendingPick {
   readonly character: Character;
   /** How many picks are still to do, this one included. */
   readonly left: number;
+  /**
+   * Where the picks come from. `bonus`: the turn started with a bonus, and goes on (use an item, roll) after the
+   * last pick. `gift_box`: the player stopped on a Gift Box at the end of their move, and the turn passes to the
+   * next player after the pick.
+   */
+  readonly source: 'bonus' | 'gift_box';
 }
 
 export interface GameState {
   readonly map: MapDef;
   readonly settings: GameSettings;
-  /** Set while the current player has a bonus item to choose: rolling and using items wait for it. */
+  /** Set while the current player has an item to choose (a bonus, or a Gift Box): rolling and using items wait for it. */
   readonly pending: PendingPick | null;
   /** Players in turn order. */
   readonly players: readonly PlayerState[];
@@ -174,11 +183,25 @@ export type GameEvent =
       readonly character: Character;
       readonly square: number;
       readonly steps: number;
-      /** Players on the square whose Energy Shield stopped the shot: they are not pushed. */
+      /** Players on the square who are protected (an Energy Shield, or standing on a Campfire): they are not pushed. */
       readonly blocked: readonly Character[];
     }
   /** The player's turn began with a bonus: they may choose `left` items (each of them can be skipped). */
   | { readonly type: 'bonus_offer'; readonly character: Character; readonly left: number }
+  /** The player stopped on a Gift Box: they may choose an item (or none) before the turn passes. */
+  | { readonly type: 'gift_offer'; readonly character: Character; readonly square: number }
+  /** The player stopped on a Quicksand square and sank: they are stuck until they roll `QUICKSAND_ESCAPE` or more. */
+  | { readonly type: 'quicksand_sunk'; readonly character: Character; readonly square: number }
+  /** A stuck player rolled too low (`value` < `needed`): they stay where they are and the turn passes. */
+  | {
+      readonly type: 'quicksand_stuck';
+      readonly character: Character;
+      readonly square: number;
+      readonly value: number;
+      readonly needed: number;
+    }
+  /** A stuck player rolled enough and pulls free (the move follows). */
+  | { readonly type: 'quicksand_free'; readonly character: Character; readonly square: number; readonly value: number }
   /** The player chose not to take a bonus item. */
   | { readonly type: 'item_skipped'; readonly character: Character }
   /** The turn came back to a player: their Energy Shield is gone. */
@@ -196,3 +219,6 @@ export type GameEvent =
 
 /** A single turn cannot trigger more than this many effects (special squares, snakes, ladders). */
 export const MAX_CHAIN_EFFECTS = 10;
+
+/** A player stuck in Quicksand gets out by rolling at least this much. */
+export const QUICKSAND_ESCAPE = 4;

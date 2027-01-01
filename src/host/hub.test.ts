@@ -560,7 +560,7 @@ describe('item settings and choosing starting items', () => {
     const { host, friend } = twoInARoom();
     host.send({ type: 'set_settings', settings: { startingItems: 0, bonusItems: 1, bonusEvery: 1, firstBonusTurn: 0 } });
     host.send({ type: 'start_game' });
-    expect(host.conn.last('game_start')?.state.pending).toEqual({ character: 'Lila', left: 1 });
+    expect(host.conn.last('game_start')?.state.pending).toEqual({ character: 'Lila', left: 1, source: 'bonus' });
     friend.send({ type: 'action', action: { type: 'choose_item', item: 'double_roll' } });
     expect(friend.errors.at(-1)).toBe('illegal_action');
     host.send({ type: 'action', action: { type: 'roll' } });

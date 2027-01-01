@@ -111,7 +111,7 @@ items: [lucky_eight]
     const plain = start();
     expect(plain.players.map((p) => p.turns)).toEqual([1, 0]);
     const bonus = start({ firstBonusTurn: 0, bonusItems: 2 });
-    expect(bonus.pending).toEqual({ character: 'Lila', left: 2 });
+    expect(bonus.pending).toEqual({ character: 'Lila', left: 2, source: 'bonus' });
   });
 });
 
@@ -130,7 +130,7 @@ describe('the turn counter and the bonus offer', () => {
 
   it('offers the bonus at the start of the 4th turn of each player (turns count per player)', () => {
     const { state, events } = untilBonus(start());
-    expect(state.pending).toEqual({ character: 'Lila', left: 1 });
+    expect(state.pending).toEqual({ character: 'Lila', left: 1, source: 'bonus' });
     expect(state.current).toBe(0);
     expect(state.players.map((p) => p.turns)).toEqual([4, 3]);
     expect(events).toContain('bonus_offer');
@@ -139,7 +139,7 @@ describe('the turn counter and the bonus offer', () => {
   it('does not let the player roll or use an item before choosing', () => {
     const { state } = untilBonus(start({}, { Lila: ['lucky_eight'] }));
     expect(() => applyAction(state, { type: 'roll' }, fixedRng([3]))).toThrow(ActionError);
-    expect(() => applyAction(state, { type: 'use_item', slot: 0 }, fixedRng([3]))).toThrow(/bonus item first/);
+    expect(() => applyAction(state, { type: 'use_item', slot: 0 }, fixedRng([3]))).toThrow(/item first/);
   });
 });
 
@@ -200,7 +200,7 @@ items: [lucky_eight]
     const state = createGame(small, setups, { settings: { firstBonusTurn: 1 } });
     expect(() => applyAction(state, { type: 'choose_item', item: 'double_roll' }, fixedRng([]))).toThrow(/not on this map/);
     expect(() => applyAction(state, { type: 'choose_item', item: 'lucky_eight', replace: 5 }, fixedRng([]))).toThrow(ActionError);
-    expect(() => applyAction(start(), { type: 'choose_item', item: 'lucky_eight' }, fixedRng([]))).toThrow(/no bonus item/);
+    expect(() => applyAction(start(), { type: 'choose_item', item: 'lucky_eight' }, fixedRng([]))).toThrow(/no item to choose/);
   });
 
   it('never changes the state it was given', () => {

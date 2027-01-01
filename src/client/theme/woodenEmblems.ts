@@ -75,6 +75,38 @@ const REROLL = svg(
     `<g transform="rotate(12 50 50)" fill="${INK}"><circle cx="43" cy="43" r="2.8"/><circle cx="57" cy="43" r="2.8"/><circle cx="50" cy="50" r="2.8"/><circle cx="43" cy="57" r="2.8"/><circle cx="57" cy="57" r="2.8"/></g>`,
 );
 
+/** A wrapped present with a ribbon and a bow: the Gift Box. */
+const GIFT = svg(
+  `<ellipse cx="50" cy="88" rx="38" ry="6" fill="#000000" opacity="0.18"/>` +
+    `<rect x="18" y="46" width="64" height="40" rx="4" fill="#e0566b" stroke="${INK}" stroke-width="4"/>` +
+    `<rect x="12" y="34" width="76" height="16" rx="4" fill="#f27b8e" stroke="${INK}" stroke-width="4"/>` +
+    `<rect x="44" y="34" width="12" height="52" fill="#ffd85a" stroke="${INK}" stroke-width="3.5"/>` +
+    shape('M50 34 C30 8 10 22 34 34 Z', '#ffd85a', 3.5) +
+    shape('M50 34 C70 8 90 22 66 34 Z', '#ffd85a', 3.5) +
+    `<circle cx="50" cy="33" r="5.5" fill="#f5b800" stroke="${INK}" stroke-width="3"/>` +
+    `<path d="M24 56 L24 78" stroke="#ff9aa8" stroke-width="4" stroke-linecap="round"/>`,
+);
+
+/** A whirlpool of sand with a few bubbles: the Quicksand. */
+const QUICKSAND = svg(
+  `<circle cx="50" cy="50" r="38" fill="#d9b56a" stroke="${INK}" stroke-width="4"/>` +
+    `<circle cx="50" cy="50" r="28" fill="#c79a4a" stroke="#a9792f" stroke-width="2.5"/>` +
+    `<path d="M50 50 C50 44 58 44 58 50 C58 60 42 60 42 48 C42 34 62 32 66 46 C70 62 52 72 38 64 C26 56 28 36 42 28" fill="none" stroke="#7a4f1c" stroke-width="5" stroke-linecap="round"/>` +
+    `<circle cx="70" cy="30" r="5" fill="#f3e2b0" stroke="${INK}" stroke-width="2.5"/>` +
+    `<circle cx="28" cy="66" r="4" fill="#f3e2b0" stroke="${INK}" stroke-width="2.5"/>` +
+    `<circle cx="76" cy="60" r="3" fill="#f3e2b0" stroke="${INK}" stroke-width="2"/>`,
+);
+
+/** A small fire on crossed logs, in a ring of stones: the Campfire. */
+const CAMPFIRE = svg(
+  `<ellipse cx="50" cy="84" rx="38" ry="7" fill="#000000" opacity="0.18"/>` +
+    [18, 32, 68, 82].map((x, i) => `<ellipse cx="${x}" cy="${i % 3 === 0 ? 82 : 86}" rx="8" ry="6" fill="#9a958a" stroke="${INK}" stroke-width="3"/>`).join('') +
+    `<rect x="16" y="68" width="68" height="11" rx="5" fill="#8a5a2b" stroke="${INK}" stroke-width="3.5" transform="rotate(-12 50 74)"/>` +
+    `<rect x="16" y="68" width="68" height="11" rx="5" fill="#a36a33" stroke="${INK}" stroke-width="3.5" transform="rotate(12 50 74)"/>` +
+    shape('M50 14 C62 30 76 42 70 58 C66 70 34 70 30 58 C26 44 42 38 50 14 Z', '#f58a2a', 4) +
+    shape('M50 38 C58 48 62 54 58 62 C55 68 45 68 42 62 C39 54 46 48 50 38 Z', '#ffd45a', 3),
+);
+
 /** A badge with a question mark: a square that is not working yet. */
 const MYSTERY = svg(
   `<circle cx="50" cy="50" r="38" fill="#e6c27a" stroke="${INK}" stroke-width="4"/>` +
@@ -95,6 +127,9 @@ export const WOODEN_EMBLEMS: Readonly<Record<SquareKind, string | null>> = {
   min: BACK,
   womp_womp: SAD_FACE,
   mice: MOUSE_HOLE,
+  gift_box: GIFT,
+  quicksand: QUICKSAND,
+  campfire: CAMPFIRE,
   little_story: MYSTERY,
   helper: MYSTERY,
   good_or_bad: MYSTERY,

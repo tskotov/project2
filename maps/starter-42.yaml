@@ -25,12 +25,15 @@ snakes:
 
 # Special squares. `type` is the square's ID in the game rules.
 special:
+  - { square: 7,  type: gift_box }
   - { square: 10, type: mice }
   - { square: 13, type: womp_womp }
   - { square: 18, type: min }
+  - { square: 25, type: quicksand }
   - { square: 27, type: reroll }
   - { square: 30, type: mice }
   - { square: 33, type: min }
+  - { square: 39, type: campfire }
 
 # The items that can be found on this map (the dev "I" button offers these).
 # Leave the list out to allow every item.

@@ -38,6 +38,27 @@ const AI_BADGE_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
     '</svg>',
 )}`;
 
+/** Small pictures for the statuses of the player list (a swirl of sand, a flame). */
+const svgUrl = (body: string): string =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">${body}</svg>`)}`;
+const SAND_URL = svgUrl(
+  '<circle cx="12" cy="12" r="11" fill="#d9b56a" stroke="#2a2233" stroke-width="1.6"/>' +
+    '<path d="M12 12 C12 10 15 10 15 12 C15 15 9 15 9 11.5 C9 7.5 16 7 17 12 C18 17 11 19 7.5 16" fill="none" stroke="#7a4f1c" stroke-width="1.7" stroke-linecap="round"/>',
+);
+const FIRE_URL = svgUrl(
+  '<circle cx="12" cy="12" r="11" fill="#ffe9c2" stroke="#2a2233" stroke-width="1.6"/>' +
+    '<path d="M12 3.5 C15 8 18 10 16.5 15 C15.5 18.5 8.5 18.5 7.5 15 C6.5 11 10 9.5 12 3.5 Z" fill="#f58a2a" stroke="#2a2233" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<path d="M12 10.5 C13.8 12.5 14.4 14 13.6 15.6 C13 16.8 11 16.8 10.4 15.6 C9.6 14 11 12.5 12 10.5 Z" fill="#ffd45a"/>',
+);
+
+/** A status shown next to a player's name that comes from the square they stand on. */
+export type SquareStatus = 'stuck' | 'campfire';
+
+const STATUS_INFO: Readonly<Record<SquareStatus, { readonly url: string; readonly title: string }>> = {
+  stuck: { url: SAND_URL, title: 'Stuck in quicksand: needs a roll of 4 or more to get out' },
+  campfire: { url: FIRE_URL, title: "At the campfire: other players' items cannot target this player" },
+};
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The side panel: players, dice, roll button and the message log. */
@@ -66,7 +87,11 @@ export class Hud {
    * if the computer plays it), the name, buffs and debuffs (an Energy Shield, for now), and the three
    * items. A player who has finished also shows their place. Where a player stands is on the board.
    */
-  update(players: readonly PlayerState[], current: PlayerState | null): void {
+  update(
+    players: readonly PlayerState[],
+    current: PlayerState | null,
+    squareStatus: (player: PlayerState) => SquareStatus | null = () => null,
+  ): void {
     hideItemTooltip();
     this.playerList.replaceChildren();
     this.rows.clear();
@@ -92,6 +117,8 @@ export class Hud {
 
       const statuses = el('span', 'statuses');
       if (player.shielded) statuses.append(this.shieldBadge());
+      const onSquare = player.place === null ? squareStatus(player) : null;
+      if (onSquare) statuses.append(this.statusBadge(onSquare));
 
       row.append(portrait, el('span', 'name', player.character), statuses, this.itemIcons(player));
       if (player.place !== null) row.append(el('span', 'place', `#${player.place}`));
@@ -107,6 +134,19 @@ export class Hud {
     const img = el('img');
     img.src = itemImageUrl('energy_shield', 'small');
     img.alt = 'Energy Shield';
+    img.draggable = false;
+    badge.append(img);
+    return badge;
+  }
+
+  /** A small picture next to the name of a player who is stuck in Quicksand or rests at a Campfire. */
+  private statusBadge(status: SquareStatus): HTMLElement {
+    const info = STATUS_INFO[status];
+    const badge = el('span', `shield-badge status-${status}`);
+    badge.title = info.title;
+    const img = el('img');
+    img.src = info.url;
+    img.alt = info.title;
     img.draggable = false;
     badge.append(img);
     return badge;

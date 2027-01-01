@@ -240,7 +240,7 @@ describe('GameHost: bonus items', () => {
     const { host, clock, batches } = bonusGame();
     host.addViewer('viewer-Lila');
     host.start();
-    expect(host.current.pending).toEqual({ character: 'Lila', left: 1 });
+    expect(host.current.pending).toEqual({ character: 'Lila', left: 1, source: 'bonus' });
     host.ack('viewer-Lila', 0);
     clock.advance(1900);
     expect(batches).toHaveLength(0);
@@ -317,7 +317,101 @@ describe('GameHost: bonus items', () => {
     host.addViewer('viewer-Lila');
     host.addViewer('viewer-Luna');
     host.start();
-    expect(() => host.handleAction('viewer-Lila', { type: 'roll' })).toThrow(/bonus item first/);
+    expect(() => host.handleAction('viewer-Lila', { type: 'roll' })).toThrow(/item first/);
     expect(() => host.handleAction('viewer-Luna', { type: 'choose_item', item: null })).toThrow(ActionError);
+  });
+});
+
+describe('GameHost: Gift Box', () => {
+  /** 10 squares with a Gift Box on square 3: Lila's first roll (a 3) lands on it. */
+  const giftMap = parseMap(`
+id: g
+name: G
+squares: 10
+layout: { type: zigzag, columns: 5 }
+special:
+  - { square: 3, type: gift_box }
+`);
+
+  function giftGame(kinds: Record<string, 'human' | 'ai'>, rng = fixedRng([3, 1, 1, 1, 1])) {
+    const clock = new FakeClock();
+    const batches: Batch[] = [];
+    const state = createGame(
+      giftMap,
+      Object.entries(kinds).map(([character, kind]) => ({ character: character as Character, kind })),
+      { settings: { bonusEvery: 0 } },
+    );
+    const owners: Partial<Record<Character, string>> = {};
+    for (const [c, k] of Object.entries(kinds)) if (k === 'human') owners[c as Character] = `viewer-${c}`;
+    const host = new GameHost(state, { rng, timers: clock, options: OPTIONS, owners, broadcast: (b) => batches.push(b) });
+    return { host, clock, batches };
+  }
+
+  it('waits for a person to choose, picks at random when the time is up, and then passes the turn', () => {
+    const { host, clock, batches } = giftGame({ Lila: 'human', Luna: 'ai' }, fixedRng([3, 2, 1, 1, 1]));
+    host.addViewer('viewer-Lila');
+    host.start();
+    host.ack('viewer-Lila', 0);
+    host.handleAction('viewer-Lila', { type: 'roll' });
+    expect(host.current.pending).toEqual({ character: 'Lila', left: 1, source: 'gift_box' });
+    expect(batches).toHaveLength(1);
+    // The time starts when the screen has shown the offer (it has not answered yet).
+    clock.advance(900);
+    expect(batches).toHaveLength(1);
+    host.ack('viewer-Lila', 1);
+    clock.advance(1900);
+    expect(batches).toHaveLength(1);
+    clock.advance(200);
+    expect(batches).toHaveLength(2);
+    expect(batches[1]?.events.map((e) => e.type)).toEqual(['item_picked']);
+    expect(host.current.pending).toBeNull();
+    expect(host.current.players[host.current.current]?.character).toBe('Luna');
+  });
+
+  it('lets the person choose in time (and the turn passes at once)', () => {
+    const { host, clock, batches } = giftGame({ Lila: 'human', Luna: 'human' });
+    host.addViewer('viewer-Lila');
+    host.addViewer('viewer-Luna');
+    host.start();
+    host.handleAction('viewer-Lila', { type: 'roll' });
+    expect(() => host.handleAction('viewer-Luna', { type: 'choose_item', item: null })).toThrow(ActionError);
+    host.handleAction('viewer-Lila', { type: 'choose_item', item: 'double_roll' });
+    expect(host.current.players[0]?.items[0]).toBe('double_roll');
+    expect(host.current.players[host.current.current]?.character).toBe('Luna');
+    clock.advance(20_000);
+    expect(batches).toHaveLength(2);
+  });
+
+  it('lets the computer choose at random and then goes on', () => {
+    const { host, clock, batches } = giftGame({ Lila: 'ai', Luna: 'human' }, fixedRng([3, 0]));
+    host.addViewer('viewer-Luna');
+    host.start();
+    host.ack('viewer-Luna', 0);
+    clock.advance(150); // Lila rolls a 3 and stops on the Gift Box
+    expect(batches[0]?.events.map((e) => e.type)).toEqual(['roll', 'move', 'gift_offer']);
+    host.ack('viewer-Luna', 1);
+    clock.advance(150); // she picks an item at random
+    expect(batches[1]?.events).toEqual([{ type: 'item_picked', character: 'Lila', item: 'lucky_eight', slot: 0 }]);
+    expect(host.current.players[host.current.current]?.character).toBe('Luna');
+  });
+
+  it('has no time limit when pickMs is 0 (a game on one screen)', () => {
+    const clock = new FakeClock();
+    const batches: Batch[] = [];
+    const state = createGame(giftMap, [{ character: 'Lila', kind: 'human' }, { character: 'Luna', kind: 'ai' }], { settings: { bonusEvery: 0 } });
+    const host = new GameHost(state, {
+      rng: fixedRng([3]),
+      timers: clock,
+      options: { ...OPTIONS, pickMs: 0 },
+      owners: { Lila: 'viewer-Lila' },
+      broadcast: (b) => batches.push(b),
+    });
+    host.addViewer('viewer-Lila');
+    host.start();
+    host.handleAction('viewer-Lila', { type: 'roll' });
+    host.ack('viewer-Lila', 1);
+    clock.advance(600_000);
+    expect(batches).toHaveLength(1);
+    expect(host.current.pending?.source).toBe('gift_box');
   });
 });

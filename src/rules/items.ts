@@ -1,6 +1,6 @@
-import { arrive, endIfOver, expireShield, nextUnfinished, type Scene } from './effects.js';
+import { arrive, endIfOver, startNextTurn, type Scene } from './effects.js';
 import type { Rng } from './rng.js';
-import { beginTurn } from './settings.js';
+import { isProtected } from './squares.js';
 import {
   STASH_SIZE,
   type Character,
@@ -91,13 +91,13 @@ export function canUseItem(state: GameState, slot: number): boolean {
 
 /**
  * The squares Timo's Cannon can hit: squares 1..last with at least one player who can be hit (still
- * playing, and not under an Energy Shield). The start (0) cannot be hit. A square where everybody is
- * shielded cannot be picked: there is nobody to hit.
+ * playing, and not protected: an Energy Shield, or standing on a Campfire). The start (0) cannot be hit.
+ * A square where everybody is protected cannot be picked: there is nobody to hit.
  */
 export function cannonTargets(state: GameState): number[] {
   const squares = new Set<number>();
   for (const p of state.players) {
-    if (p.place === null && !p.shielded && p.position >= 1 && p.position <= state.map.squares) squares.add(p.position);
+    if (p.place === null && !isProtected(state.map, p) && p.position >= 1 && p.position <= state.map.squares) squares.add(p.position);
   }
   return [...squares].sort((a, b) => a - b);
 }
@@ -161,16 +161,17 @@ function fireCannon(state: GameState, used: GameEvent, square: number, rng: Rng)
     events: [used],
     diceSides: state.turn.diceSides,
     ownTurn: false,
+    gift: null,
   };
 
   const steps = rng.int(CANNON_MIN_STEPS, CANNON_MAX_STEPS);
-  // Players on the square at the moment of the shot, in turn order. A player under an Energy Shield is not hit.
+  // Players on the square at the moment of the shot, in turn order. A protected player is not hit.
   const onSquare = scene.players.filter((p) => p.place === null && p.position === square);
-  const blocked = onSquare.filter((p) => p.shielded).map((p) => p.character);
+  const blocked = onSquare.filter((p) => isProtected(map, p)).map((p) => p.character);
   scene.events.push({ type: 'cannon_fired', character: shooter.character, square, steps, blocked });
 
   // Never below the start.
-  for (const victim of onSquare.filter((p) => !p.shielded)) {
+  for (const victim of onSquare.filter((p) => !isProtected(map, p))) {
     arrive(scene, victim, Math.max(0, square - steps), 'cannon', rng);
   }
 
@@ -180,10 +181,7 @@ function fireCannon(state: GameState, used: GameEvent, square: number, rng: Rng)
   if (over || !shooterOut) {
     return { state: { ...state, players: scene.players, over }, events: scene.events };
   }
-  const current = nextUnfinished(scene.players, state.current);
-  expireShield(scene, current);
-  const next = scene.players[current];
-  const pending = next ? beginTurn(state.settings, next, scene.events) : null;
+  const { current, pending } = startNextTurn(state.settings, scene, state.current);
   return { state: { ...state, players: scene.players, current, pending, turn: freshTurn() }, events: scene.events };
 }
 

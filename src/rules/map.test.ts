@@ -38,12 +38,15 @@ describe('starter map file', () => {
       { from: 40, to: 23 },
     ]);
     expect(map.special).toEqual([
+      { square: 7, type: 'gift_box' },
       { square: 10, type: 'mice' },
       { square: 13, type: 'womp_womp' },
       { square: 18, type: 'min' },
+      { square: 25, type: 'quicksand' },
       { square: 27, type: 'reroll' },
       { square: 30, type: 'mice' },
       { square: 33, type: 'min' },
+      { square: 39, type: 'campfire' },
     ]);
     expect(map.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
   });

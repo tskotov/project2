@@ -16,6 +16,9 @@ const TILE_COLOR: Readonly<Partial<Record<SquareKind, number>>> = {
   womp_womp: 0xc7a6e8,
   mice: 0xcfd6df,
   reroll: 0xbfe9e2,
+  gift_box: 0xf4b6cf,
+  quicksand: 0xe6c98a,
+  campfire: 0xd9d4cb,
 };
 
 /** The short word written on a special square. */
@@ -25,6 +28,9 @@ const WORD: Readonly<Partial<Record<SquareKind, string>>> = {
   womp_womp: 'WOMP',
   mice: 'MICE',
   reroll: 'REROLL',
+  gift_box: 'GIFT',
+  quicksand: 'SAND',
+  campfire: 'FIRE',
 };
 
 function tileMaterial(kind: SquareKind, context: { readonly square: number; readonly even: boolean }): TileMaterial {
@@ -73,6 +79,9 @@ export const classicTheme: Theme = {
     min: null,
     womp_womp: null,
     mice: null,
+    gift_box: null,
+    quicksand: null,
+    campfire: null,
     little_story: null,
     helper: null,
     good_or_bad: null,

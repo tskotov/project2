@@ -60,6 +60,9 @@ Every special square triggers when a player **stops on it**.
 | **Miss a Turn** | The player misses their next turn. |
 | **Swap with Loser** | The player swaps places with the player closest to the start. |
 | **Mice Square** | A **mouse steals one of the player's items**, picked at random (the item is gone for good). If the player has **no items**, nothing is stolen and nothing else happens. It works for AI players too, and also when the player is *moved* onto the square (a Min Square, a ladder, Timo's Cannon). Two different animations: when the mouse steals, it runs in, the item pops out of the figure and the mouse grabs it and runs off with it; when there is nothing to steal, the mouse sniffs around, looks puzzled (a question mark) and trudges away empty-handed. |
+| **Gift Box** | The player **opens a present and chooses an item**: a pop-up lists every item of the map (the same window as the bonus items, see *Choosing items*), and they take **one item, or nothing**. A full stash works as for a bonus item (replace one, or drop the new one). It works only on the player's **own turn** (they stopped on it with a roll, or a ladder, snake, Min Square or Reroll moved them there). A player **pushed** onto it by Timo's Cannon gets nothing. It can be used **again** every time a player stops there. The pick comes **right after the move, before the turn passes** to the next player (the others see "Lila is choosing an item…"; 10 seconds online, then an item is chosen at random; the computer chooses at random). The new item can be used from the player's **next** turn. The bonus settings do **not** switch it off (it belongs to the map). It counts as one of the **10 chained effects** of a turn. Shown as a wrapped present with a ribbon: the box hops and wiggles now and then and sparkles fly out; when it opens, the box pops and confetti flies. |
+| **Quicksand** | The player **sinks and is stuck**: on each of their own turns they roll as usual, and with a **4 or more** they pull free and **move by the whole roll**; with **3 or less** they stay (the turn passes, it still counts as their turn). On a normal die that is about **one lost turn** on average, like Miss a Turn but not fixed. It works **however the player got there**, also when they are *moved* onto it (a snake, Min Square, Reroll, Timo's Cannon). A stuck player can **use items**: **Lucky Eight** (D8) and **Double Roll** (the kept roll counts) make it easier, and Timo's Cannon can **push them out** (they land on another square and are free). The Energy Shield changes nothing. There is no extra state: a player is stuck when they start their own turn on a Quicksand square (`isStuck`). Shown as a swirl of sand: ripples spread and bubbles pop; a stuck figure **sinks** a little into the square, wobbles when the roll is too low and splashes out when it escapes. The player list shows a small swirl next to the name, and the turn hint says "You are stuck in the quicksand: roll 4 or more to get out." |
+| **Campfire** | A safe spot. **While a player stands on it, other players' items cannot target them** (the same protection as the Energy Shield, see `isProtected`): Timo's Cannon cannot pick a Campfire square (nobody on it can be hit), and **nobody can swap places with them** (the future swap squares and items must skip them; they are not built yet). Nothing else happens, and it is not used up: every player on it is protected for as long as they stand there. It stacks with the Energy Shield. Their own rolls and moves, and items they use themselves, work as usual. Shown as a ring of stones with a small fire: the flame flickers, sparks rise and a wisp of smoke drifts up; the square glows warm (more while a figure rests there). The player list shows a small flame next to the name. |
 
 **Square descriptions:** hovering the mouse over any square (or the figure standing on it) shows a description in the **top left corner** of the board: the name of the square, its number, and what happens when you stop on it (for a ladder or a snake it also says where it leads). **Every kind of square must have a description**: the start, the finish, plain squares, ladders, snakes, and every special square type, including the ones that are not working yet (those say "Coming soon"). In the code this is enforced by the compiler and by a test.
 
@@ -74,7 +77,7 @@ Special items are obtained on the **Good or Bad** square, and by **choosing** th
 | Item | Effect |
 |---|---|
 | **Lucky Eight** | The die rolled this turn has **8 sides** (1–8) instead of 6. Use it before rolling. |
-| **Timo's Cannon** | Use it before rolling and **pick a square with at least one player on it** (your own square too; the start cannot be picked). A number from **1 to 3** is chosen at random, and **every player on that square** (you too, if you are there) is **pushed back** by that number, but never below the start. Each pushed player **lands like after a normal move**: a snake, ladder or special square under them takes effect (the 10-effect chain limit applies to each one). A player pushed onto a ladder that reaches the last square finishes. A cannonball hits the square with a bang (flash, shock ring, flying debris, smoke, a little shake of the view). You can cancel the choice (Esc or the Cancel button) and the item is not used up. *Named after Timo, the son of the game's author.* |
+| **Timo's Cannon** | Use it before rolling and **pick a square with at least one player on it** (your own square too; the start cannot be picked). A number from **1 to 3** is chosen at random, and **every player on that square** (you too, if you are there) is **pushed back** by that number, but never below the start. Each pushed player **lands like after a normal move**: a snake, ladder or special square under them takes effect (the 10-effect chain limit applies to each one). A player pushed onto a ladder that reaches the last square finishes. A player standing on a **Campfire** cannot be hit either (see *Special squares*): a Campfire square cannot be picked. A cannonball hits the square with a bang (flash, shock ring, flying debris, smoke, a little shake of the view). You can cancel the choice (Esc or the Cancel button) and the item is not used up. *Named after Timo, the son of the game's author.* |
 | **Energy Shield** | Use it before rolling. You are wrapped in a **bubble of energy**: **until your next turn, items used by other players cannot target you.** For example, with Timo's Cannon a shot at your square hits the other players there but not you, and a square where everybody is shielded cannot be picked at all. It only stops **other players' items**: your own rolls and moves, and the squares you stop on (a Mice Square, a snake, ...), still work on you as usual. The shield drops when the turn comes back to you. It is your one item for the turn like any other, and then you roll as usual. Shown as a glowing bubble around the figure (it pops up, flares when it stops a shot, and fades away), and as a small shield next to your name in the player list. |
 | **Double Roll** | Use it before rolling. When you roll, the dice are rolled **twice**; you see **both rolls** and **choose the one to keep** (click the die you want, or press **1** or **2**); the other roll is thrown away. Your token then moves by the roll you kept, and the squares you stop on work as usual. It is your one item for the turn like any other. The computer does not use items; if it ever had one, it would keep the higher roll. |
 | **The Trap** | The player marks a square (only the owner can see the trap) and chooses the trap type: *explode and fly to the start*, *skip one turn*, or *get pushed 10 squares back*. When the trap triggers, the owner gets the item back and can use it again. The player who placed a trap cannot trigger it. |
@@ -232,7 +235,7 @@ Not needed for the MVP. To be revisited after it.
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
 - **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight**, **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*), chosen by the players before the game and as bonus items during it (see *Choosing items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
-- **Special squares:** Min Square, 13 Womp Womp, the Mice Square and the Reroll square only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
+- **Special squares:** Min Square, 13 Womp Womp, the Mice Square, the Reroll square, the Gift Box, Quicksand and the Campfire only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).
 - **Chain effects:** the limit of 10 effects per turn is implemented (see Requirements), although the MVP map never triggers it.
@@ -245,7 +248,7 @@ Not needed for the MVP. To be revisited after it.
 
 ### Out of scope
 - Accounts, ladder and ranking (online play with friends exists, see *Online play*)
-- All other special squares and all other special items (only Lucky Eight, Timo's Cannon, Energy Shield and Double Roll exist). There is no way to find items on the board yet, because the Good or Bad square is not built.
+- All other special squares and all other special items (only Lucky Eight, Timo's Cannon, Energy Shield and Double Roll exist). Items are found by choosing them (before the game, as bonus items and at a Gift Box); the Good or Bad square is not built.
 - Other maps, themes, languages, and the story collection
 - Rewards (coins, gems, wins)
 - Sound and music
@@ -301,11 +304,15 @@ snakes:
 
 # Special squares. `type` is the square's ID in the game rules.
 special:
+  - { square: 7,  type: gift_box }
   - { square: 10, type: mice }
   - { square: 13, type: womp_womp }
   - { square: 18, type: min }
+  - { square: 25, type: quicksand }
+  - { square: 27, type: reroll }
   - { square: 30, type: mice }
   - { square: 33, type: min }
+  - { square: 39, type: campfire }
 
 # The items that can be found on this map (the dev "I" button offers these).
 # Leave the list out to allow every item.
@@ -326,7 +333,7 @@ In both layouts the start is just before square 1, outside the grid.
 
 **Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`, `energy_shield`, `double_roll`. What an item *does* is defined in the game rules, not in the map file.
 
-**Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
+**Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`, `gift_box`, `quicksand`, `campfire`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
 
 **Checks done when a map is loaded** (the game refuses to start and shows what is wrong):
 - Every square number is between 1 and `squares`.
@@ -342,7 +349,7 @@ In both layouts the start is just before square 1, outside the grid.
 
 | Map | File | Squares | What is on it |
 |---|---|---|---|
-| **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares, 1 Reroll Square (27) |
+| **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares, 1 Reroll Square (27), **1 Gift Box (7), 1 Quicksand (25), 1 Campfire (39)** |
 | **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7, with walls | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39), 2 Reroll Squares (21, 29). The finish (49) is in the middle. |
 
 **Design notes for the Spiral:** no Min Square has a special square in the 3 squares before it, so a Min Square never pushes a player onto another special square (the Mice Squares are 8, 24 and 39, the Womp Womp is 13). A test checks this and also that the map has exactly the squares listed above.
@@ -350,6 +357,10 @@ In both layouts the start is just before square 1, outside the grid.
 **Design notes for Map 42** (not enforced by the loader):
 - Ladder tops and snake tails never sit on a special square or on the bottom of a ladder / head of a snake, so there are no chained effects.
 - The 1–3 squares before each Min Square (15–17 and 30–32) contain no ladder bottoms or snake heads. The exception is **square 30, a Mice Square**: when the Min Square on 33 moves a player back 3, they land on 30 and the mouse visits them (a chained effect).
+- **The new squares** (a test checks their places and that none of them is in the 3 squares before a Min Square, so a Min push never sets one off):
+  - **Gift Box on 7:** early, right after the snake tail on 6: a present after the first setbacks. A first roll cannot reach it, so it is found on the second turn at the earliest.
+  - **Quicksand on 25:** next to the ladder top on 24 (the ladder 9 → 24 drops a player one step before it) and right before the ladder bottom on 26 (26 → 37): being stuck there costs a shortcut.
+  - **Campfire on 39:** after the ladder 26 → 37 (which lands a player two squares before it) and right before the snake head on 40 (40 → 23): a place to rest from Timo's Cannon before the last stretch.
 
 Later, the same file can also hold per-map settings (for example the background music) and, for the full game, the rule that a Little Story square follows every Min Square.
 
@@ -357,7 +368,7 @@ Later, the same file can also hold per-map settings (for example the background 
 
 How the squares and the board look is decided by a **theme**, so new styles can be added without touching the game.
 
-**Wooden board game (the default):** the squares are wooden tiles with visible grain, stained a color for the special squares (green ladder, red snake, orange Min Square, purple Womp Womp, grey Mice Square, gold Finish). They sit in a wooden tray (with a rim) on a wooden table, lit by warm light with soft shadows. The numbers are plain burned-in text, and every special square has a hand-painted picture:
+**Wooden board game (the default):** the squares are wooden tiles with visible grain, stained a color for the special squares (green ladder, red snake, orange Min Square, purple Womp Womp, grey Mice Square, pink Gift Box, tan Quicksand, stone-grey Campfire, gold Finish). They sit in a wooden tray (with a rim) on a wooden table, lit by warm light with soft shadows. The numbers are plain burned-in text, and every special square has a hand-painted picture:
 
 | Square | Picture |
 |---|---|
@@ -367,6 +378,9 @@ How the squares and the board look is decided by a **theme**, so new styles can 
 | Min Square | an orange arrow pointing back |
 | Womp Womp | a sad purple face |
 | Mice Square | a mouse hole, and a wedge of cheese |
+| Gift Box | a wrapped present with a ribbon and a bow |
+| Quicksand | a swirl of sand with a few bubbles |
+| Campfire | a small fire on crossed logs, in a ring of stones |
 | Squares that are not working yet | a question mark |
 
 **Where the numbers go (wooden theme):**
@@ -386,6 +400,9 @@ On a spiral map the walls are dark wood with a light top rail.
 - **Min Square:** dust is kicked up when a figure is thrown back from it. The arrow on the square nudges backwards every few seconds.
 - **Womp Womp:** a swirl of purple smoke when a figure is sent back to the start. The sad face sways and the square glows purple.
 - **Mice Square:** now and then a mouse peeks out of the hole and looks around (not while a figure stands on the square). Cheese crumbs fly when a mouse steals an item.
+- **Gift Box:** every few seconds the box hops and wiggles and sparkles fly out (not while a figure stands on it). When a player opens it, the square dips and confetti and sparkles fly.
+- **Quicksand:** ripples spread over the sand and bubbles rise and pop. A figure that stops on it **sinks** a little into the square (it stays lower while stuck), wobbles and blows bubbles when its roll is too low, and splashes sand when it pulls free.
+- **Campfire:** the square glows warm and flickers, sparks rise and a wisp of smoke drifts up.
 - **Finish:** the flag waves, the square glows gold and sparkles float up.
 - **Start:** the arrow bobs forward.
 - **Squares that are not working yet:** a slow golden glow.

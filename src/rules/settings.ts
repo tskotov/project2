@@ -68,7 +68,7 @@ export function beginTurn(
   player.turns += 1;
   if (!isBonusTurn(settings, player.turns)) return null;
   events.push({ type: 'bonus_offer', character: player.character, left: settings.bonusItems });
-  return { character: player.character, left: settings.bonusItems };
+  return { character: player.character, left: settings.bonusItems, source: 'bonus' };
 }
 
 /** What is wrong with the starting items of one player (empty list = fine). */

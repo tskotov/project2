@@ -1,12 +1,16 @@
 import {
   MAX_CHAIN_EFFECTS,
+  type Character,
   type GameEvent,
+  type GameSettings,
   type MapDef,
   type MoveReason,
+  type PendingPick,
   type PlayerState,
   type SpecialType,
 } from './types.js';
 import type { Rng } from './rng.js';
+import { beginTurn } from './settings.js';
 
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -22,6 +26,8 @@ export interface Scene {
    * onto it by somebody else's item does not get a free roll in somebody else's turn.
    */
   readonly ownTurn: boolean;
+  /** Set when the player taking their own turn stopped on a Gift Box: they choose an item before the turn passes. */
+  gift: Character | null;
 }
 
 type Effect =
@@ -71,6 +77,19 @@ function resolveEffect(
       return { to: 0, reason: 'womp_womp' };
     case 'mice':
       stealItem(scene, player, rng);
+      return null;
+    case 'gift_box':
+      // Like the Reroll square it gives something, so it only works on the player's own turn.
+      if (!scene.ownTurn) return null;
+      scene.gift = player.character;
+      scene.events.push({ type: 'gift_offer', character: player.character, square: player.position });
+      return null;
+    case 'quicksand':
+      // A penalty: it works however the player got here. Getting out is decided at the start of their next turn.
+      scene.events.push({ type: 'quicksand_sunk', character: player.character, square: player.position });
+      return null;
+    case 'campfire':
+      // Passive: the protection it gives (`isProtected`) is there while the player stands on it.
       return null;
     case 'reroll': {
       if (!scene.ownTurn) return null;
@@ -150,6 +169,21 @@ export function expireShield(scene: Scene, index: number): void {
   if (!player?.shielded) return;
   player.shielded = false;
   scene.events.push({ type: 'shield_down', character: player.character });
+}
+
+/**
+ * The turn passes from the player at `from`: the next player who has not finished gets it, their Energy Shield
+ * (if any) is gone, and their turn may start with a bonus. Changes the players of `scene` (and adds events to it).
+ */
+export function startNextTurn(
+  settings: GameSettings,
+  scene: Scene,
+  from: number,
+): { current: number; pending: PendingPick | null } {
+  const current = nextUnfinished(scene.players, from);
+  expireShield(scene, current);
+  const next = scene.players[current];
+  return { current, pending: next ? beginTurn(settings, next, scene.events) : null };
 }
 
 /** Index of the next player (after `from`, in turn order) who has not finished. */

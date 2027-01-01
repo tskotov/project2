@@ -41,6 +41,21 @@ describe('square descriptions', () => {
   });
 });
 
+describe('the descriptions of the Gift Box, Quicksand and Campfire', () => {
+  it('say what the square does', () => {
+    expect(SQUARE_INFO.gift_box({ to: null }).text).toContain('choose one item');
+    expect(SQUARE_INFO.gift_box({ to: null }).text).toContain('own turn');
+    expect(SQUARE_INFO.quicksand({ to: null }).text).toContain('4 or more');
+    expect(SQUARE_INFO.campfire({ to: null }).text).toContain('cannot target you');
+  });
+
+  it('are real descriptions, not the "coming soon" ones', () => {
+    for (const kind of ['gift_box', 'quicksand', 'campfire'] as const) {
+      expect(SQUARE_INFO[kind]({ to: null }).text, kind).not.toMatch(/Coming soon|Nothing happens yet/);
+    }
+  });
+});
+
 describe('map summary (the hint in the New Game window)', () => {
   const counts = (m: typeof map): Record<string, number> =>
     Object.fromEntries(summarizeMap(m).features.map((f) => [f.name, f.count]));
@@ -49,7 +64,17 @@ describe('map summary (the hint in the New Game window)', () => {
     const summary = summarizeMap(map);
     expect(summary.squares).toBe(42);
     expect(summary.size).toBe('7 × 6 zigzag');
-    expect(counts(map)).toEqual({ Ladder: 3, Snake: 4, 'Min Square': 2, 'Womp Womp': 1, Reroll: 1, 'Mice Square': 2 });
+    expect(counts(map)).toEqual({
+      Ladder: 3,
+      Snake: 4,
+      'Min Square': 2,
+      'Womp Womp': 1,
+      Reroll: 1,
+      'Mice Square': 2,
+      'Gift Box': 1,
+      Quicksand: 1,
+      Campfire: 1,
+    });
   });
 
   it('lists everything on the Spiral', () => {

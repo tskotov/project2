@@ -855,6 +855,15 @@ button.key {
   height: 100%;
 }
 
+/* The statuses that come from the square a player stands on (stuck in Quicksand, resting at a Campfire). */
+.shield-badge.status-stuck {
+  filter: drop-shadow(0 0 3px rgba(169, 121, 47, 0.9));
+}
+
+.shield-badge.status-campfire {
+  filter: drop-shadow(0 0 4px rgba(255, 138, 42, 0.9));
+}
+
 /* ---- Double Roll: choose one of two dice ---- */
 
 .dice-pair {

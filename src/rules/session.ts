@@ -1,8 +1,9 @@
-import { cannonTargets, canUseItem, giveItem, ITEMS, useItem } from './items.js';
+import { startNextTurn, type Scene } from './effects.js';
+import { cannonTargets, canUseItem, freshTurn, giveItem, ITEMS, useItem, DEFAULT_DICE_SIDES } from './items.js';
 import { playTurn, rollTwice, type TurnResult } from './game.js';
 import type { Rng } from './rng.js';
 import { randomItems } from './settings.js';
-import { STASH_SIZE, type GameState, type ItemId, type MapDef } from './types.js';
+import { STASH_SIZE, type GameEvent, type GameState, type ItemId, type MapDef } from './types.js';
 
 /**
  * What the player whose turn it is can ask for. This is the whole conversation between a player and the
@@ -20,8 +21,9 @@ export type Action =
   /** After a Double Roll: keep roll number `keep` (0 or 1) and play the turn with it. */
   | { readonly type: 'choose_roll'; readonly keep: number }
   /**
-   * A bonus item (see `GameState.pending`): take `item`, or take nothing (`null`). With a full stash the new item
-   * is dropped, unless `replace` names the slot (0..2) of an item to throw away instead.
+   * A bonus item or a Gift Box item (see `GameState.pending`): take `item`, or take nothing (`null`). With a full
+   * stash the new item is dropped, unless `replace` names the slot (0..2) of an item to throw away instead.
+   * After the last pick of a Gift Box the turn passes to the next player.
    */
   | { readonly type: 'choose_item'; readonly item: ItemId | null; readonly replace?: number }
   /** Dev shortcut: the current player picks up `item` (`replace`: the slot to swap if the stash is full). */
@@ -47,7 +49,7 @@ function isIndex(value: unknown, length: number): value is number {
 export function applyAction(state: GameState, action: Action, rng: Rng): TurnResult {
   if (state.over) throw new ActionError('The game is over.');
   const waitingForChoice = state.turn.rolls !== null;
-  if (state.pending && action.type !== 'choose_item') throw new ActionError('Choose your bonus item first.');
+  if (state.pending && action.type !== 'choose_item') throw new ActionError('Choose your item first.');
 
   switch (action.type) {
     case 'use_item': {
@@ -77,11 +79,16 @@ export function applyAction(state: GameState, action: Action, rng: Rng): TurnRes
     }
     case 'choose_item': {
       const pending = state.pending;
-      if (!pending) throw new ActionError('There is no bonus item to choose.');
+      if (!pending) throw new ActionError('There is no item to choose.');
       const left = pending.left - 1;
       const next = left > 0 ? { ...pending, left } : null;
+      /** The pick is done: the turn goes on (a bonus), or passes to the next player (a Gift Box). */
+      const done = (picked: GameState, events: readonly GameEvent[]): TurnResult =>
+        next === null && pending.source === 'gift_box'
+          ? endGiftTurn(picked, events)
+          : { state: { ...picked, pending: next }, events };
       if (action.item === null) {
-        return { state: { ...state, pending: next }, events: [{ type: 'item_skipped', character: pending.character }] };
+        return done(state, [{ type: 'item_skipped', character: pending.character }]);
       }
       if (!state.map.items.includes(action.item)) throw new ActionError('That item is not on this map.');
       if (action.replace !== undefined && !isIndex(action.replace, STASH_SIZE)) {
@@ -90,7 +97,7 @@ export function applyAction(state: GameState, action: Action, rng: Rng): TurnRes
       const whenFull = action.replace === undefined ? 'drop' : { replace: action.replace };
       try {
         const given = giveItem(state, pending.character, action.item, whenFull);
-        return { state: { ...given.state, pending: next }, events: given.events };
+        return done(given.state, given.events);
       } catch (error) {
         throw new ActionError(error instanceof Error ? error.message : String(error));
       }
@@ -110,6 +117,20 @@ export function applyAction(state: GameState, action: Action, rng: Rng): TurnRes
       }
     }
   }
+}
+
+/** The player who stopped on a Gift Box has chosen: their turn is over, so it passes to the next player. */
+function endGiftTurn(state: GameState, events: readonly GameEvent[]): TurnResult {
+  const scene: Scene = {
+    map: state.map,
+    players: state.players.map((p) => ({ ...p })),
+    events: [...events],
+    diceSides: DEFAULT_DICE_SIDES,
+    ownTurn: true,
+    gift: null,
+  };
+  const { current, pending } = startNextTurn(state.settings, scene, state.current);
+  return { state: { ...state, players: scene.players, current, pending, turn: freshTurn() }, events: scene.events };
 }
 
 /**

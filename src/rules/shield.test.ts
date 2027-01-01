@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame, playTurn } from './game.js';
+import { applyAction } from './session.js';
 import { ITEMS, canUseItem, cannonTargets, useItem } from './items.js';
 import { parseMap } from './map.js';
 import { fixedRng, seededRng } from './rng.js';
@@ -200,6 +201,8 @@ describe('simulation with shields and cannons', () => {
           if (state.over) break;
         }
         state = playTurn(state, rng).state;
+        // A player who stopped on a Gift Box chooses first (nothing here), and then the turn passes.
+        if (state.pending?.source === 'gift_box') state = applyAction(state, { type: 'choose_item', item: null }, rng).state;
         if (!state.over) expect(state.players[state.current]?.shielded).toBe(false);
         expect(++turns).toBeLessThan(5000);
       }

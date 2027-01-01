@@ -2,12 +2,15 @@ import { isTouchScreen } from './boardTouch.js';
 import type { BonusRequest } from './itemScreens.js';
 import {
   ITEMS,
+  QUICKSAND_ESCAPE,
   STASH_SIZE,
   canUseItem,
   cannonTargets,
   currentPlayer,
   fromSnapshot,
+  isStuck,
   nextFreeSlot,
+  squareKind,
   type Action,
   type Character,
   type GameEvent,
@@ -20,7 +23,7 @@ import {
 import type { Batch } from '../protocol/index.js';
 import type { GameLink } from './net/link.js';
 import { Board } from './board.js';
-import { Hud } from './hud.js';
+import { Hud, type SquareStatus } from './hud.js';
 import { ITEM_INFO } from './itemArt.js';
 import { actionForKey, getHotkeys, itemSlotOf, keyLabel } from './hotkeys.js';
 import { ItemBar } from './itemBar.js';
@@ -61,16 +64,21 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
       }
       return null;
     case 'cannon_fired': {
-      const blocked =
-        event.blocked.length > 0
-          ? ` ${event.blocked.map(who).join(' and ')}: ${ITEM_INFO.energy_shield.name} blocks the shot!`
-          : '';
+      const blocked = event.blocked.length > 0 ? ` ${event.blocked.map(who).join(' and ')}: protected, the shot misses!` : '';
       return `${who(event.character)} fires ${ITEM_INFO.timos_cannon.name} at square ${event.square}! Everybody there is blasted back ${event.steps}.${blocked}`;
     }
     case 'bonus_offer':
       return `${who(event.character)} gets a bonus item to choose.`;
+    case 'gift_offer':
+      return `Gift Box! ${who(event.character)} opens it and may choose an item.`;
     case 'item_skipped':
       return `${who(event.character)} takes no item.`;
+    case 'quicksand_sunk':
+      return `Quicksand! ${who(event.character)} sinks and is stuck (roll ${QUICKSAND_ESCAPE} or more to get out).`;
+    case 'quicksand_stuck':
+      return `${who(event.character)} is stuck in the quicksand (needs ${event.needed} or more, rolled ${event.value}).`;
+    case 'quicksand_free':
+      return `${who(event.character)} pulls free of the quicksand!`;
     case 'shield_down':
       return `${who(event.character)}'s ${ITEM_INFO.energy_shield.name} fades.`;
     case 'mouse_stole':
@@ -347,6 +355,7 @@ export class GameController {
       character: player.character,
       items: this.state.map.items,
       left: pending.left,
+      source: pending.source,
       seconds: online ? this.link.bonusSeconds : null,
     };
     void this.callbacks.chooseBonusItem(request, player.items, abort.signal).then((choice) => {
@@ -368,8 +377,12 @@ export class GameController {
     // A finger has no keys: the text tells to tap.
     const touch = isTouchScreen();
     const how = touch ? 'Tap the roll button.' : `Click the dice or press ${rollKey}.`;
+    const stuck = isStuck(state.map, player)
+      ? ` ${player.character === this.soleHuman ? 'You are' : `${player.character} is`} stuck in the quicksand: roll ${QUICKSAND_ESCAPE} or more to get out.`
+      : '';
     const hint =
       (player.character === this.soleHuman ? `Your turn! ${how}` : `${player.character}, it's your turn! ${how}`) +
+      stuck +
       (diceSides !== 6
         ? ` You roll a D${diceSides} this turn.`
         : canUse
@@ -501,13 +514,22 @@ export class GameController {
     this.shown = null;
     const state = this.state;
     const current = state.over ? null : currentPlayer(state);
-    this.hud.update(state.players, current);
+    this.updateHud(state.players, current);
     const usable = new Set<number>();
     if (current && current.kind === 'human' && this.link.controls.has(current.character)) {
       for (let slot = 0; slot < STASH_SIZE; slot++) if (canUseItem(state, slot)) usable.add(slot);
     }
     this.itemBar.setKeyLabels(this.keyLabels());
     this.itemBar.show(current, usable);
+  }
+
+  /** Redraws the player list: who is stuck in Quicksand, or rests at a Campfire, is marked. */
+  private updateHud(players: readonly PlayerState[], current: PlayerState | null): void {
+    const { map } = this.state;
+    this.hud.update(players, current, (player): SquareStatus | null => {
+      if (isStuck(map, player)) return 'stuck';
+      return squareKind(map, player.position) === 'campfire' ? 'campfire' : null;
+    });
   }
 
   /** The hotkeys of the three item slots, for the corner of each slot. */
@@ -534,14 +556,14 @@ export class GameController {
     );
     this.shown = players;
     const current = this.state.over ? null : (players[this.state.current] ?? null);
-    this.hud.update(players, current);
+    this.updateHud(players, current);
     this.itemBar.show(current, new Set());
   }
 
   private logEvent(event: GameEvent): void {
     const message = describe(event, this.soleHuman);
     if (!message) return;
-    const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_');
+    const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_') || event.type.startsWith('quicksand_') || event.type === 'gift_offer';
     this.hud.log(message, highlight);
   }
 
@@ -582,6 +604,10 @@ export class GameController {
     if (event.type === 'reroll') {
       this.board.rerollAt(event.square);
     }
+    if (event.type === 'gift_offer') await this.board.giftOpen(event.square);
+    if (event.type === 'quicksand_sunk') await this.board.sink(event.character);
+    if (event.type === 'quicksand_stuck') await this.board.struggle(event.character);
+    if (event.type === 'quicksand_free') await this.board.pullFree(event.character);
     if (event.type === 'shield_down') {
       await this.board.shieldDown(event.character);
     }

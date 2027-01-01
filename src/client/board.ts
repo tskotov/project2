@@ -38,6 +38,11 @@ function tokenScale(count: number): number {
   return count >= 3 ? 0.8 : 1;
 }
 
+/** How far a figure stuck in Quicksand sinks into the square. */
+const SINK_DEPTH = 0.16;
+const SAND_COLORS = [0xd9b56a, 0xc79a4a, 0xa9792f, 0xf3e2b0];
+const CONFETTI_COLORS = [0xff5a7a, 0xffd85a, 0x6fe0a0, 0x7fdcff, 0xb39ae0];
+
 const STAND_RADIUS = 0.27;
 const STAND_HEIGHT = 0.07;
 
@@ -190,6 +195,8 @@ export class Board {
   private touchClear: ReturnType<typeof setTimeout> | null = null;
   /** The square each token stands on (a token that is moving has no entry). */
   private readonly positions = new Map<Character, number>();
+  /** The figures that are stuck in Quicksand: they stand a little lower (see `spotAt`). */
+  private readonly sunk = new Set<Character>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -307,7 +314,11 @@ export class Board {
     }
     this.tokens.clear();
     this.positions.clear();
-    for (const { character, position } of players) this.positions.set(character, position);
+    this.sunk.clear();
+    for (const { character, position } of players) {
+      this.positions.set(character, position);
+      if (squareKind(this.map, position) === 'quicksand') this.sunk.add(character);
+    }
     for (const { character, position } of players) {
       const token = createToken(character);
       token.userData.character = character;
@@ -328,6 +339,7 @@ export class Board {
     if (!token || from === to) return;
 
     this.positions.delete(character);
+    this.sunk.delete(character); // a figure that moves rises out of the sand
     void this.settle(from);
     this.departureEffect(from, reason);
 
@@ -355,6 +367,59 @@ export class Board {
     const at = worldOf(this.map, square);
     void debris(this.fx, at, 700, { colors: [0x6fe0a0, 0xffffff, 0xcfeacb], count: 12, power: 0.55, size: 0.5 });
     this.ripple(at);
+  }
+
+  /** A player stopped on a Gift Box: the box pops open, confetti flies and sparkles rise. */
+  async giftOpen(square: number): Promise<void> {
+    this.squares.get(square)?.press(1.4);
+    const at = worldOf(this.map, square);
+    void debris(this.fx, at, 900, { colors: CONFETTI_COLORS, count: 26, power: 0.85, size: 0.6 });
+    void debris(this.fx, at, 700, { colors: [this.theme.fx.sparkle, 0xffffff], count: 8, power: 0.5, size: 0.4 });
+    await tween(650, () => undefined);
+  }
+
+  /** A figure stops on Quicksand: it sinks into the square, and bubbles pop up. */
+  async sink(character: Character): Promise<void> {
+    const token = this.tokens.get(character);
+    const square = this.positions.get(character);
+    if (!token || square === undefined) return;
+    this.sunk.add(character);
+    const from = token.position.clone();
+    const to = this.spotAt(character, square);
+    this.sandBubbles(token.position);
+    await tween(550, (t) => token.position.lerpVectors(from, to, t));
+  }
+
+  /** A stuck figure rolled too low: it struggles, wobbles, and sinks back. */
+  async struggle(character: Character): Promise<void> {
+    const token = this.tokens.get(character);
+    if (!token) return;
+    this.sandBubbles(token.position);
+    const base = token.position.clone();
+    await tween(650, (t) => {
+      const shake = Math.sin(t * Math.PI * 7) * 0.18 * (1 - t);
+      token.rotation.z = shake;
+      token.position.y = base.y + Math.max(0, Math.sin(t * Math.PI * 2)) * 0.09;
+      if (t === 1) {
+        token.rotation.z = 0;
+        token.position.y = base.y;
+      }
+    });
+  }
+
+  /** A stuck figure rolled enough and pulls free: sand and bubbles splash (the move out follows). */
+  async pullFree(character: Character): Promise<void> {
+    const token = this.tokens.get(character);
+    if (!token) return;
+    this.sandBubbles(token.position);
+    void debris(this.fx, token.position, 700, { colors: SAND_COLORS, count: 14, power: 0.6, size: 0.5 });
+    this.ripple(token.position, 0x8a5a22);
+    await tween(350, () => undefined);
+  }
+
+  /** A few bubbles of sand rise from a figure in Quicksand and pop. */
+  private sandBubbles(at: THREE.Vector3): void {
+    smoke(this.fx, at.clone().setY(at.y + 0.1), 5, 0.2, 0.3, 650, { colors: [0xf3e2b0, 0xd9b56a], size: 0.35 });
   }
 
   /** A figure lands on (or hops over) a square: the square dips like a pressed key, and a little dust rises. */
@@ -440,11 +505,11 @@ export class Board {
   }
 
   /** A ring that spreads out over the ground from a point and fades. */
-  private ripple(at: THREE.Vector3): void {
+  private ripple(at: THREE.Vector3, color: number = this.theme.fx.shield): void {
     const ring = this.fx.add(
       new THREE.Mesh(
         new THREE.RingGeometry(0.28, 0.36, 40),
-        new THREE.MeshBasicMaterial({ color: this.theme.fx.shield, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
       ),
     );
     ring.rotation.x = -Math.PI / 2;
@@ -624,6 +689,7 @@ export class Board {
    */
   private spotAt(character: Character, position: number): THREE.Vector3 {
     const center = worldOf(this.map, position);
+    if (this.sunk.has(character)) center.y -= SINK_DEPTH;
     const list = this.occupants(character, position);
     const n = list.length;
     if (n <= 1) return center;

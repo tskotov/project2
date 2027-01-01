@@ -1,4 +1,4 @@
-import { SPECIAL_TYPES, rowCount, squareKind, type MapDef, type SquareKind } from '../rules/index.js';
+import { QUICKSAND_ESCAPE, SPECIAL_TYPES, rowCount, squareKind, type MapDef, type SquareKind } from '../rules/index.js';
 
 /** What the player reads about a square. (Texts are English for now; languages come later.) */
 export interface SquareDescription {
@@ -38,6 +38,18 @@ export const SQUARE_INFO: Readonly<Record<SquareKind, (context: Context) => Squa
   mice: () => ({
     name: 'Mice Square',
     text: 'A cheeky mouse lives here. Stop on it and the mouse steals one of your items, picked at random. No items? The mouse leaves disappointed.',
+  }),
+  gift_box: () => ({
+    name: 'Gift Box',
+    text: 'Stop here during your own turn and open the box: you choose one item of this map, or take nothing. (A cannon shot that pushes you here does not count.)',
+  }),
+  quicksand: () => ({
+    name: 'Quicksand',
+    text: `Stop here and you sink: you are stuck until you roll ${QUICKSAND_ESCAPE} or more on one of your own turns. Then you move by the whole roll. A cannon shot that pushes you away pulls you out too.`,
+  }),
+  campfire: () => ({
+    name: 'Campfire',
+    text: "A cosy, safe spot. While you stand here, other players' items cannot target you (a cannon shot misses you) and nobody can swap places with you. Nothing else happens.",
   }),
   // Not in the game yet: a map can already have them, but nothing happens when you stop on them.
   little_story: () => ({

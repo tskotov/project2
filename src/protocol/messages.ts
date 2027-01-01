@@ -17,7 +17,7 @@ import {
  * so they cannot disagree about the shape of a message. Bump `PROTOCOL_VERSION` when a message changes in
  * a way an older page cannot understand: the server then tells the page to reload.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // ---------------------------------------------------------------------------------------------------
 // Browser → server. Everything here comes from the network, so it is checked (zod) before it is used.

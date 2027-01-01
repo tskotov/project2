@@ -3,7 +3,7 @@ import type { SquareKind } from '../rules/index.js';
 import { TILE_TOP } from './boardConstants.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildMouse } from './mouseFx.js';
-import { rand } from './particles.js';
+import { ball, rand } from './particles.js';
 import type { Theme } from './theme/index.js';
 import { easeOut } from './threeUtils.js';
 
@@ -15,6 +15,9 @@ import { easeOut } from './threeUtils.js';
  * - Start: the arrow bobs forward ("go!").
  * - Finish: a flag waves, the square glows gold and sparkles float up.
  * - Reroll: a small die hops and tumbles every few seconds.
+ * - Gift Box: the box hops and wiggles now and then, and sparkles fly out.
+ * - Quicksand: ripples spread over the sand and bubbles rise and pop.
+ * - Campfire: the square glows warm, sparks rise and a wisp of smoke drifts up.
  * - Squares that are not working yet: a slow golden glow.
  * Plain squares, ladders and snakes are still.
  */
@@ -374,6 +377,180 @@ function rerollIdle(host: IdleHost): Idle {
   };
 }
 
+// ---- Gift Box: the box hops and wiggles, sparkles fly out ----
+
+function giftIdle(host: IdleHost): Idle {
+  const { theme, group } = host;
+  const rest = host.decal.position.clone();
+  const texture = starTexture();
+  const sparkles = Array.from({ length: 5 }, () => {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, color: theme.fx.sparkle, transparent: true, depthWrite: false }),
+    );
+    sprite.renderOrder = 5;
+    sprite.visible = false;
+    group.add(sprite);
+    return { sprite, dx: rand(-0.3, 0.3), dz: rand(-0.3, 0.3) };
+  });
+
+  const WIGGLE = 0.9;
+  let wait = rand(1, 4);
+  let wiggle = -1; // seconds into the wiggle, or -1 while resting
+  return {
+    update(_time, dt) {
+      if (wiggle < 0) {
+        wait -= dt;
+        if (wait <= 0 && !host.occupied()) wiggle = 0;
+        return;
+      }
+      wiggle += dt;
+      const t = Math.min(1, wiggle / WIGGLE);
+      host.decal.position.y = rest.y + Math.max(0, Math.sin(t * Math.PI * 2)) * 0.05;
+      host.decal.rotation.z = Math.sin(t * Math.PI * 6) * 0.14 * (1 - t);
+      // The sparkles fly out in the second half and fade.
+      const fly = Math.max(0, (t - 0.3) / 0.7);
+      for (const s of sparkles) {
+        s.sprite.visible = fly > 0 && fly < 1;
+        s.sprite.position.set(s.dx * fly * 1.2, TILE_TOP + 0.2 + fly * 0.5, s.dz * fly * 1.2);
+        const size = 0.05 + 0.1 * Math.sin(fly * Math.PI);
+        s.sprite.scale.set(size, size, 1);
+        s.sprite.material.opacity = 1 - fly;
+      }
+      if (t >= 1) {
+        wiggle = -1;
+        wait = rand(3.5, 7);
+        host.decal.position.y = rest.y;
+        host.decal.rotation.z = 0;
+        for (const s of sparkles) s.sprite.visible = false;
+      }
+    },
+    dispose() {
+      for (const s of sparkles) {
+        group.remove(s.sprite);
+        s.sprite.material.dispose();
+      }
+      texture.dispose();
+    },
+  };
+}
+
+// ---- Quicksand: ripples over the sand and rising bubbles ----
+
+function quicksandIdle(host: IdleHost): Idle {
+  const { group } = host;
+  host.view.idleColor.set(0xc99a4a);
+  const SAND = 0x8a5a22;
+  const rings = Array.from({ length: 2 }, (_, i) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.16, 0.2, 32),
+      new THREE.MeshBasicMaterial({ color: SAND, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = TILE_TOP + 0.012;
+    ring.renderOrder = 4;
+    group.add(ring);
+    return { ring, offset: i * 1.4 };
+  });
+  const bubbles = Array.from({ length: 3 }, (_, i) => {
+    const bubble = ball(0.05, 0xf3e2b0, 0.9);
+    bubble.visible = false;
+    group.add(bubble);
+    return { bubble, period: rand(2.2, 3.4), offset: i * 0.9, x: 0, z: 0, last: -1 };
+  });
+
+  return {
+    update(time) {
+      const away = host.occupied();
+      for (const { ring, offset } of rings) {
+        const p = ((time + offset) % 2.8) / 2.8;
+        ring.visible = !away;
+        ring.scale.setScalar(0.4 + 2.2 * p);
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - p);
+      }
+      for (const b of bubbles) {
+        const cycle = Math.floor((time + b.offset) / b.period);
+        if (cycle !== b.last) {
+          b.last = cycle;
+          b.x = rand(-0.28, 0.28);
+          b.z = rand(-0.28, 0.28);
+        }
+        const p = (((time + b.offset) % b.period) / b.period) * 1.25;
+        // Rises, then pops (it swells and is gone).
+        b.bubble.visible = !away && p < 1;
+        const pop = Math.max(0, (p - 0.8) / 0.2);
+        b.bubble.position.set(b.x, TILE_TOP + 0.02 + Math.min(p, 0.8) * 0.18, b.z);
+        b.bubble.scale.setScalar(0.5 + 0.6 * Math.min(p, 0.8) + pop * 0.8);
+        (b.bubble.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - pop);
+      }
+      host.view.idleGlow = 0.05 + 0.04 * Math.sin(time * 1.6);
+    },
+    dispose() {
+      for (const { ring } of rings) {
+        group.remove(ring);
+        ring.geometry.dispose();
+        (ring.material as THREE.Material).dispose();
+      }
+      for (const { bubble } of bubbles) {
+        group.remove(bubble);
+        bubble.geometry.dispose();
+        (bubble.material as THREE.Material).dispose();
+      }
+    },
+  };
+}
+
+// ---- Campfire: a warm glow, rising sparks and a wisp of smoke ----
+
+function campfireIdle(host: IdleHost): Idle {
+  const { group } = host;
+  host.view.idleColor.set(0xff8a2a);
+  const texture = starTexture();
+  const sparks = Array.from({ length: 4 }, (_, i) => {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, color: i % 2 === 0 ? 0xffb347 : 0xffe08a, transparent: true, depthWrite: false }),
+    );
+    sprite.renderOrder = 5;
+    group.add(sprite);
+    return { sprite, phase: i / 4, x: rand(-0.15, 0.15), z: rand(-0.15, 0.15), speed: rand(0.7, 1.1) };
+  });
+  const smoke = ball(0.09, 0xb9b4ac, 0.5);
+  smoke.visible = false;
+  group.add(smoke);
+
+  return {
+    update(time) {
+      const away = host.occupied();
+      for (const s of sparks) {
+        const p = (time * 0.5 * s.speed + s.phase) % 1;
+        const fade = Math.sin(p * Math.PI);
+        s.sprite.visible = !away;
+        s.sprite.position.set(s.x + Math.sin(time * 2 + s.phase * 7) * 0.05, TILE_TOP + 0.28 + p * 0.7, s.z);
+        const size = 0.03 + 0.06 * fade;
+        s.sprite.scale.set(size, size, 1);
+        s.sprite.material.opacity = fade;
+      }
+      const p = (time * 0.22) % 1;
+      smoke.visible = !away;
+      smoke.position.set(0.05 * Math.sin(time), TILE_TOP + 0.4 + p * 0.8, 0);
+      smoke.scale.setScalar(0.7 + p * 1.6);
+      (smoke.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.sin(p * Math.PI);
+      // A flickering glow; it stays warm (and stronger) while a figure rests there.
+      const flicker = 0.5 * Math.sin(time * 9) * Math.sin(time * 5.3) + 0.5;
+      host.view.idleGlow = (away ? 0.22 : 0.12) + 0.08 * flicker;
+    },
+    dispose() {
+      for (const s of sparks) {
+        group.remove(s.sprite);
+        s.sprite.material.dispose();
+      }
+      group.remove(smoke);
+      smoke.geometry.dispose();
+      (smoke.material as THREE.Material).dispose();
+      texture.dispose();
+    },
+  };
+}
+
 // ---- Squares that are not working yet ----
 
 function mysteryIdle(host: IdleHost): Idle {
@@ -400,6 +577,12 @@ export function createIdle(kind: SquareKind, host: IdleHost): Idle | null {
       return finishIdle(host);
     case 'reroll':
       return rerollIdle(host);
+    case 'gift_box':
+      return giftIdle(host);
+    case 'quicksand':
+      return quicksandIdle(host);
+    case 'campfire':
+      return campfireIdle(host);
     case 'plain':
     case 'ladder':
     case 'snake':

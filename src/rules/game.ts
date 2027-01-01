@@ -9,10 +9,12 @@ import {
   type PendingPick,
   type PlayerSetup,
   type PlayerState,
+  QUICKSAND_ESCAPE,
 } from './types.js';
-import { arrive, endIfOver, expireShield, nextUnfinished, type Scene } from './effects.js';
+import { arrive, endIfOver, startNextTurn, type Scene } from './effects.js';
 import { freshTurn, stashOf } from './items.js';
 import { beginTurn, makeSettings, startItemProblems } from './settings.js';
+import { isStuck } from './squares.js';
 import type { Rng } from './rng.js';
 
 export interface TurnResult {
@@ -112,6 +114,7 @@ export function playTurn(state: GameState, rng: Rng, keep?: number): TurnResult 
     events: [],
     diceSides: state.turn.diceSides,
     ownTurn: true,
+    gift: null,
   };
   const player = scene.players[state.current];
   if (!player) throw new Error('Invalid game state: no current player');
@@ -138,17 +141,26 @@ export function playTurn(state: GameState, rng: Rng, keep?: number): TurnResult 
     value = rng.int(1, sides);
     scene.events.push({ type: 'roll', character: player.character, value, sides });
   }
-  // Any roll that reaches or passes the last square finishes (see `arrive`).
-  arrive(scene, player, player.position + value, 'dice', rng);
+  if (isStuck(map, player) && value < QUICKSAND_ESCAPE) {
+    // Stuck in Quicksand and the roll was too low: the player stays, and the turn passes.
+    scene.events.push({ type: 'quicksand_stuck', character: player.character, square: player.position, value, needed: QUICKSAND_ESCAPE });
+  } else {
+    if (isStuck(map, player)) {
+      scene.events.push({ type: 'quicksand_free', character: player.character, square: player.position, value });
+    }
+    // Any roll that reaches or passes the last square finishes (see `arrive`).
+    arrive(scene, player, player.position + value, 'dice', rng);
+  }
 
   const over = endIfOver(scene);
-  const current = over ? state.current : nextUnfinished(scene.players, state.current);
-  // The turn comes to the next player: their Energy Shield, if any, is gone, and their turn may start with a bonus.
-  let pending: PendingPick | null = null;
-  if (!over) {
-    expireShield(scene, current);
-    const next = scene.players[current];
-    pending = next ? beginTurn(state.settings, next, scene.events) : null;
+  if (!over && scene.gift !== null) {
+    // The player stopped on a Gift Box: the turn waits for their pick, and passes after it (`applyAction`, `choose_item`).
+    const gift: PendingPick = { character: scene.gift, left: 1, source: 'gift_box' };
+    return { state: { map, settings: state.settings, pending: gift, players: scene.players, current: state.current, over, turn: freshTurn() }, events: scene.events };
   }
+  // The turn comes to the next player: their Energy Shield, if any, is gone, and their turn may start with a bonus.
+  let current = state.current;
+  let pending: PendingPick | null = null;
+  if (!over) ({ current, pending } = startNextTurn(state.settings, scene, state.current));
   return { state: { map, settings: state.settings, pending, players: scene.players, current, over, turn: freshTurn() }, events: scene.events };
 }

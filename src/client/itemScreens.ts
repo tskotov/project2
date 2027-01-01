@@ -156,10 +156,12 @@ export interface BonusRequest {
   readonly items: readonly ItemId[];
   /** How many bonus picks this player still has, this one included. */
   readonly left: number;
+  /** Where the picks come from: the bonus of a turn, or a Gift Box the player stopped on. */
+  readonly source?: 'bonus' | 'gift_box';
   readonly seconds: number | null;
 }
 
-/** The pop-up at the start of a bonus turn: choose an item to add, or take nothing. */
+/** The pop-up of a bonus turn or a Gift Box: choose an item to add, or take nothing. */
 export function bonusPickScreen(request: BonusRequest, onChoose: (item: ItemId | null) => void): HTMLElement {
   const list = el('div', 'item-choices');
   for (const item of request.items) list.append(itemCard(item, () => onChoose(item)));
@@ -173,13 +175,15 @@ export function bonusPickScreen(request: BonusRequest, onChoose: (item: ItemId |
 
   const parts: HTMLElement[] = [
     whoIs(request.character),
-    el('h1', undefined, 'Bonus item'),
+    el('h1', undefined, request.source === 'gift_box' ? 'Gift Box' : 'Bonus item'),
     el(
       'p',
       'subtitle',
-      request.left > 1
-        ? `Choose an item to add to your stash (${request.left} picks left), or take nothing.`
-        : 'Choose an item to add to your stash, or take nothing.',
+      request.source === 'gift_box'
+        ? 'You opened a Gift Box! Choose an item to add to your stash, or take nothing.'
+        : request.left > 1
+          ? `Choose an item to add to your stash (${request.left} picks left), or take nothing.`
+          : 'Choose an item to add to your stash, or take nothing.',
     ),
   ];
   if (request.seconds !== null) parts.push(countdown);
