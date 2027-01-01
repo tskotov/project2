@@ -195,6 +195,9 @@ export class Hub {
       case 'back_to_lobby':
         inRoom().backToLobby(player);
         return;
+      case 'ping':
+        player.conn?.send({ type: 'pong' });
+        return;
     }
   }
 

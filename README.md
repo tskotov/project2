@@ -224,7 +224,7 @@ Not needed for the MVP. To be revisited after it.
 - Rewards (coins, gems, wins)
 - Sound and music
 - Real isometric 3D graphics and visual effects
-- Mobile and touch support
+- Native mobile apps and an installable web app (the page itself works on phones, see *Phones and tablets*)
 - Accounts, a database and automatic deploys (the server itself is online, see *Deployment*)
 
 ### Character designs
@@ -365,6 +365,14 @@ On a spiral map the walls are dark wood with a light top rail.
 - **Squares that are not working yet:** a slow golden glow.
 
 **Adding a style later:** a theme is one file (the lights, the tile materials, how the top of a square is painted, the pictures, the base the board sits on, the colors of walls, ladders, snakes and effects) plus one line in the list of themes. Every kind of square must have an entry for its picture (or "none"), so a new kind of square cannot be added without deciding how it looks in every theme. Choosing a theme in the game itself (Settings > Theme) is not built yet.
+
+### Phones and tablets
+The game works in a phone or tablet browser (tested in Chrome's phone mode; real devices and Safari still need a try). Desktop is unchanged.
+- **Layout:** a narrow window or a tablet held upright puts the board on top and the side panel (players, dice, roll button, log) below it. A phone held sideways keeps the panel on the right, slimmer. The windows (menu, New Game, lobby, result) fit small screens and scroll inside if they are too tall. The page respects the notch and the home bar.
+- **Touch controls:** tap the **Roll** button (or a die to keep it after a Double Roll); tap a square to read what it does (shown for a few seconds); **pinch** the board to zoom in and **drag** with one finger to move it (useful on the spiral map); tap an item once to read what it does and **a second time to use it** (so a tap cannot use one by accident); Timo's Cannon: tap a square with a player on it, then tap it again to fire. Hints say "tap" instead of "press"; the hotkey badges are hidden.
+- **Lighter 3D on phones:** fewer pixels (pixel ratio at most 1.5) and a smaller shadow map.
+- **Sleeping phone:** when the page comes back (unlocked screen, network back), it checks the connection at once (`ping`/`pong`) and reconnects without waiting, instead of staying stuck on a dead connection. The game screen is rebuilt after a reconnect, so the message log and the zoom start fresh.
+- **Not done:** installing it as an app (home-screen icon, full screen), haptics, and a screen that stays awake during a game.
 
 ### Tech stack
 - **Language:** TypeScript everywhere (client and server).

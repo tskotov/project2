@@ -13,6 +13,7 @@ import {
 import { CHARACTER_COLORS } from './characters.js';
 import { playCannonShot } from './cannonFx.js';
 import { itemImageUrl } from './itemArt.js';
+import { attachTouch, isTouchScreen } from './boardTouch.js';
 import { loadTexture, playMouseVisit } from './mouseFx.js';
 import { FIGURE_HEIGHT, figureTexture, figureWidth } from './figures.js';
 import { TILE_TOP } from './boardConstants.js';
@@ -25,6 +26,8 @@ import { disposeTree, tween } from './threeUtils.js';
 const HOP_MS = 220;
 const SLIDE_MS = 650;
 const SETTLE_MS = 200;
+/** How far a pinch can zoom in (1 = the whole board). */
+const MAX_ZOOM = 3;
 
 /** Distance from the tile center to each token when several share a tile (tile = 1 x 1). */
 const RING_RADIUS = [0, 0, 0.27, 0.3, 0.33, 0.34, 0.37];
@@ -176,6 +179,15 @@ export class Board {
   /** Where the camera is without a shake. */
   private readonly cameraBase = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
+  /** The board framed to fit the window (camera space), before zooming and panning. */
+  private base = { cx: 0, cy: 0, halfW: 1, halfH: 1 };
+  /** Zoom of a pinch (1 = the whole board) and where the view is moved to (camera space). */
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
+  private readonly tapListeners = new Set<(event: PointerEvent) => void>();
+  private readonly detachTouch: () => void;
+  private touchClear: ReturnType<typeof setTimeout> | null = null;
   /** The square each token stands on (a token that is moving has no entry). */
   private readonly positions = new Map<Character, number>();
 
@@ -185,7 +197,8 @@ export class Board {
     private readonly theme: Theme,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Phones get a lighter picture (fewer pixels, smaller shadow map) so the game stays smooth.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouchScreen() ? 1.5 : 2));
     this.renderer.setClearColor(theme.scene.background);
     this.renderer.domElement.className = 'board-canvas';
     container.appendChild(this.renderer.domElement);
@@ -199,8 +212,26 @@ export class Board {
     this.buildLinks();
 
     const canvas = this.renderer.domElement;
-    canvas.addEventListener('pointermove', (event) => this.hover(this.squareFromPointer(event)));
-    canvas.addEventListener('pointerleave', () => this.hover(null));
+    // The finger moves the view (pinch, drag), so the browser must not scroll or zoom the page from here.
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'touch') this.hover(this.squareFromPointer(event));
+    });
+    canvas.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'touch') this.hover(null);
+    });
+    this.detachTouch = attachTouch(canvas, {
+      // A tap stands in for the mouse being over a square: its description shows for a few seconds.
+      onTap: (event) => {
+        const square = this.squareFromPointer(event);
+        this.hover(square);
+        if (this.touchClear) clearTimeout(this.touchClear);
+        this.touchClear = square === null ? null : setTimeout(() => this.hover(null), 6000);
+        for (const listener of [...this.tapListeners]) listener(event);
+      },
+      onPan: (dx, dy) => this.panBy(dx, dy),
+      onZoom: (factor, x, y) => this.zoomBy(factor, x, y),
+    });
 
     this.resizeObserver = new ResizeObserver(() => this.fit());
     this.resizeObserver.observe(container);
@@ -239,7 +270,8 @@ export class Board {
       sun.shadow.camera.bottom = -reach;
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 60;
-      sun.shadow.mapSize.set(2048, 2048);
+      const shadowSize = isTouchScreen() ? 1024 : 2048;
+      sun.shadow.mapSize.set(shadowSize, shadowSize);
       sun.shadow.bias = -0.0006;
       sun.shadow.normalBias = 0.02;
     }
@@ -469,8 +501,16 @@ export class Board {
         canvas.style.cursor = hovered === null ? '' : 'pointer';
       };
       const onClick = (event: PointerEvent): void => {
+        if (event.pointerType === 'touch') return; // a finger uses `onTap`
         onMove(event);
         if (hovered !== null) finish(hovered);
+      };
+      // With a finger the first tap marks a square and a second tap on it fires: a shot cannot be undone.
+      const onTap = (event: PointerEvent): void => {
+        const square = this.squareFromPointer(event);
+        const picked = square !== null && valid.has(square) ? square : null;
+        if (picked !== null && picked === hovered) finish(picked);
+        else hovered = picked;
       };
       const animate = (): void => {
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
@@ -484,6 +524,7 @@ export class Board {
       const finish = (square: number | null): void => {
         canvas.removeEventListener('pointermove', onMove);
         canvas.removeEventListener('pointerdown', onClick);
+        this.tapListeners.delete(onTap);
         signal.removeEventListener('abort', onAbort);
         this.frameHooks.delete(animate);
         canvas.style.cursor = '';
@@ -497,6 +538,7 @@ export class Board {
 
       canvas.addEventListener('pointermove', onMove);
       canvas.addEventListener('pointerdown', onClick);
+      this.tapListeners.add(onTap);
       this.frameHooks.add(animate);
       if (signal.aborted) onAbort();
       else signal.addEventListener('abort', onAbort);
@@ -563,6 +605,8 @@ export class Board {
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
+    this.detachTouch();
+    if (this.touchClear) clearTimeout(this.touchClear);
     for (const view of this.squares.values()) view.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();
@@ -746,12 +790,46 @@ export class Board {
     const aspect = width / height;
     if (halfW / halfH < aspect) halfW = halfH * aspect;
     else halfH = halfW / aspect;
-    const cx = (min.x + max.x) / 2;
-    const cy = (min.y + max.y) / 2;
-    this.camera.left = cx - halfW;
-    this.camera.right = cx + halfW;
-    this.camera.top = cy + halfH;
-    this.camera.bottom = cy - halfH;
+    this.base = { cx: (min.x + max.x) / 2, cy: (min.y + max.y) / 2, halfW, halfH };
+    this.applyView();
+  }
+
+  /** Puts the camera on the framed board, zoomed in by `zoom` and moved by the pan (never off the board). */
+  private applyView(): void {
+    const { cx, cy, halfW, halfH } = this.base;
+    const w = halfW / this.zoom;
+    const h = halfH / this.zoom;
+    this.panX = Math.min(Math.max(this.panX, -(halfW - w)), halfW - w);
+    this.panY = Math.min(Math.max(this.panY, -(halfH - h)), halfH - h);
+    this.camera.left = cx + this.panX - w;
+    this.camera.right = cx + this.panX + w;
+    this.camera.top = cy + this.panY + h;
+    this.camera.bottom = cy + this.panY - h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Drags the view by a finger movement of `dx`, `dy` pixels (only does something when zoomed in). */
+  private panBy(dx: number, dy: number): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    this.panX -= (dx / rect.width) * (this.camera.right - this.camera.left);
+    this.panY += (dy / rect.height) * (this.camera.top - this.camera.bottom);
+    this.applyView();
+  }
+
+  /** Zooms by `factor` (from a pinch) keeping the point under the fingers, at the screen position `x`, `y`, in place. */
+  private zoomBy(factor: number, x: number, y: number): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const { cx, cy, halfW, halfH } = this.base;
+    const nx = ((x - rect.left) / rect.width) * 2 - 1;
+    const ny = ((y - rect.top) / rect.height) * 2 - 1;
+    const before = { w: halfW / this.zoom, h: halfH / this.zoom };
+    const pointX = cx + this.panX + nx * before.w;
+    const pointY = cy + this.panY - ny * before.h;
+    this.zoom = Math.min(Math.max(this.zoom * factor, 1), MAX_ZOOM);
+    this.panX = pointX - cx - nx * (halfW / this.zoom);
+    this.panY = pointY - cy + ny * (halfH / this.zoom);
+    this.applyView();
   }
 }

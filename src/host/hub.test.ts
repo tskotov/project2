@@ -208,6 +208,17 @@ describe('rooms and the lobby', () => {
     expect(host.room.phase).toBe('lobby');
   });
 
+  it('answers a ping with a pong, in or out of a room', () => {
+    const { hub } = makeHub();
+    const ann = new Client(hub, 'a'.repeat(20), 'Ann').hello();
+    ann.send({ type: 'ping' });
+    expect(ann.conn.of('pong')).toHaveLength(1);
+    ann.send({ type: 'create_room' });
+    ann.send({ type: 'ping' });
+    expect(ann.conn.of('pong')).toHaveLength(2);
+    expect(ann.errors).toEqual([]);
+  });
+
   it('passes the host role on when the host leaves, and closes an empty room', () => {
     const { hub, host, friend } = twoInARoom();
     const code = host.room.code;

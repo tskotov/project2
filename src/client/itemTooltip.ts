@@ -26,12 +26,13 @@ export function hideItemTooltip(): void {
   if (tip) tip.style.display = 'none';
 }
 
-function show(target: HTMLElement, item: ItemId): void {
+/** Shows the pop-up for `item` next to `target`, with an optional extra line (for example "Tap again to use it."). */
+export function showItemTooltip(target: HTMLElement, item: ItemId, note?: string): void {
   const box = ensureTip();
   const info = ITEM_INFO[item];
   picture.src = itemImageUrl(item, 'large');
   title.textContent = info.name;
-  text.textContent = info.description;
+  text.textContent = note ? `${info.description} ${note}` : info.description;
   box.style.display = 'flex';
 
   // Below the item, centered on it, and kept inside the window.
@@ -49,7 +50,7 @@ function show(target: HTMLElement, item: ItemId): void {
 export function attachItemTooltip(target: HTMLElement, item: () => ItemId | null): void {
   const enter = (): void => {
     const id = item();
-    if (id) show(target, id);
+    if (id) showItemTooltip(target, id);
   };
   target.addEventListener('mouseenter', enter);
   target.addEventListener('focus', enter);

@@ -1,3 +1,4 @@
+import { isTouchScreen } from './boardTouch.js';
 import { actionForKey, getHotkeys } from './hotkeys.js';
 import { STASH_SIZE, type Character, type PlayerState } from '../rules/index.js';
 import { cssColor } from './characters.js';
@@ -231,7 +232,7 @@ export class Hud {
     if (!this.pair) await this.showDoubleRoll(values, sides, false);
     const pair = this.pair;
     if (!pair) return -1;
-    this.hint.textContent = 'Keep which roll? Click a die (or press 1 or 2).';
+    this.hint.textContent = isTouchScreen() ? 'Keep which roll? Tap a die.' : 'Keep which roll? Click a die (or press 1 or 2).';
     return new Promise<number>((resolve) => {
       const done = (choice: number): void => {
         window.removeEventListener('keydown', onKey);

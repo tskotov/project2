@@ -1,3 +1,4 @@
+import { isTouchScreen } from './boardTouch.js';
 import {
   ITEMS,
   STASH_SIZE,
@@ -324,11 +325,18 @@ export class GameController {
     const hotkeys = getHotkeys();
     const rollKey = keyLabel(hotkeys.roll);
     const itemKeys = [hotkeys.item1, hotkeys.item2, hotkeys.item3].map(keyLabel).join(', ');
+    // A finger has no keys: the text tells to tap.
+    const touch = isTouchScreen();
+    const how = touch ? 'Tap the roll button.' : `Click the dice or press ${rollKey}.`;
     const hint =
-      (player.character === this.soleHuman
-        ? `Your turn! Click the dice or press ${rollKey}.`
-        : `${player.character}, it's your turn! Click the dice or press ${rollKey}.`) +
-      (diceSides !== 6 ? ` You roll a D${diceSides} this turn.` : canUse ? ` Or use an item first (keys ${itemKeys}).` : '');
+      (player.character === this.soleHuman ? `Your turn! ${how}` : `${player.character}, it's your turn! ${how}`) +
+      (diceSides !== 6
+        ? ` You roll a D${diceSides} this turn.`
+        : canUse
+          ? touch
+            ? ' Or tap an item first.'
+            : ` Or use an item first (keys ${itemKeys}).`
+          : '');
 
     const onDevKey = (event: KeyboardEvent): void => {
       // The dev shortcut gives way to a hotkey that has been set to I.
@@ -402,7 +410,10 @@ export class GameController {
     cancel.textContent = 'Cancel';
     cancel.addEventListener('click', () => abort.abort());
     this.targetBanner.className = 'target-banner';
-    this.targetBanner.replaceChildren('Pick a square with a player on it (Esc cancels)', cancel);
+    this.targetBanner.replaceChildren(
+      isTouchScreen() ? 'Tap a square with a player on it, then tap it again' : 'Pick a square with a player on it (Esc cancels)',
+      cancel,
+    );
     this.boardContainer.append(this.targetBanner);
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') abort.abort();

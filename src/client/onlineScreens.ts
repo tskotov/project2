@@ -164,7 +164,7 @@ export function lobbyScreen(options: LobbyOptions): HTMLElement {
   const rows = el('ul', 'seats');
   for (const character of CHARACTERS) {
     const seat = room.seats[character];
-    const row = el('li', 'seat');
+    const row = el('li', 'seat online-seat');
     const head = el('img', 'head');
     head.src = headImageUrl(character);
     head.alt = '';

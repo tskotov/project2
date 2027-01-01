@@ -61,6 +61,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ack'), seq: z.number().int().min(0) }),
   /** The host takes everybody back to the lobby after a game. */
   z.strictObject({ type: z.literal('back_to_lobby') }),
+  /** "Are you there?" The page asks when it comes back (a phone that slept): no `pong` means the connection is dead. */
+  z.strictObject({ type: z.literal('ping') }),
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
@@ -125,6 +127,8 @@ export type ServerMessage =
     }
   | { readonly type: 'room'; readonly room: RoomInfo }
   | { readonly type: 'left_room' }
+  /** The answer to `ping`. */
+  | { readonly type: 'pong' }
   /**
    * A game starts, or you join one that is running: the whole game as it is now. Reply with `ack` for `seq`
    * once the board is shown. `controls` are the characters you play.
