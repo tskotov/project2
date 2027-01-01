@@ -1,0 +1,31 @@
+# Fly.io settings for the game server. Deploy with: fly deploy --ha=false
+# (one machine only: rooms live in the server's memory, so a second machine would be a separate world)
+app = "square-go"
+primary_region = "ams"
+
+[build]
+
+[env]
+  PORT = "8080"
+  HOST = "0.0.0.0"
+  # Pages that may open a game connection (the custom domain and the free fly.dev address)
+  ALLOWED_ORIGINS = "https://snakes.ibgp.uk,https://square-go.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Always on: a stopped machine would lose every room
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
