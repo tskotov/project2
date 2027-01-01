@@ -5,6 +5,8 @@ import {
   playersFromSeats,
   type Action,
   type Character,
+  type GameSettings,
+  type ItemId,
   type MapDef,
   type Rng,
   type Seats,
@@ -18,6 +20,7 @@ const timers: Timers = {
     const handle = setTimeout(run, ms);
     return () => clearTimeout(handle);
   },
+  now: () => Date.now(),
 };
 
 const VIEWER = 'this-screen';
@@ -29,9 +32,15 @@ const VIEWER = 'this-screen';
 export function localLink(
   map: MapDef,
   seats: Seats,
-  options: { rng?: Rng; dev?: boolean; host?: Partial<HostOptions> } = {},
+  options: {
+    rng?: Rng;
+    dev?: boolean;
+    host?: Partial<HostOptions>;
+    settings?: Partial<GameSettings>;
+    startItems?: Partial<Record<Character, readonly ItemId[]>>;
+  } = {},
 ): GameLink {
-  const initial = createGame(map, playersFromSeats(seats));
+  const initial = createGame(map, playersFromSeats(seats), { settings: options.settings, startItems: options.startItems });
   const controls = new Set<Character>(initial.players.filter((p) => p.kind === 'human').map((p) => p.character));
   const owners: Partial<Record<Character, string>> = {};
   for (const character of controls) owners[character] = VIEWER;
@@ -41,7 +50,8 @@ export function localLink(
   const host = new GameHost(initial, {
     rng: options.rng ?? mathRng(),
     timers,
-    options: options.host,
+    // People share this screen: no time limit for bonus items.
+    options: { pickMs: 0, ...options.host },
     owners,
     allowDev: options.dev === true,
     broadcast: (batch) => {
@@ -56,6 +66,7 @@ export function localLink(
     initialSeq: 0,
     controls,
     dev: options.dev === true,
+    bonusSeconds: null,
     send(action: Action): void {
       try {
         host.handleAction(VIEWER, action);

@@ -15,6 +15,8 @@ export interface GameLink {
   readonly controls: ReadonlySet<Character>;
   /** The developer shortcuts work (adding an item to the current player). */
   readonly dev: boolean;
+  /** Seconds a person has for each bonus item (an online game), or null when there is no time limit. */
+  readonly bonusSeconds: number | null;
   /** Asks for something. The answer is a batch, or an error (`onError`). */
   send(action: Action): void;
   /** Says this screen has shown everything up to step `seq`: the computer may play on. */

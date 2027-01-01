@@ -2,13 +2,17 @@ import {
   CHARACTERS,
   type Character,
   type GameEvent,
+  type GameSettings,
   type GameState,
+  type ItemId,
   type MapDef,
+  type PendingPick,
   type PlayerSetup,
   type PlayerState,
 } from './types.js';
 import { arrive, endIfOver, expireShield, nextUnfinished, type Scene } from './effects.js';
-import { freshTurn, startingStash } from './items.js';
+import { freshTurn, stashOf } from './items.js';
+import { beginTurn, makeSettings, startItemProblems } from './settings.js';
 import type { Rng } from './rng.js';
 
 export interface TurnResult {
@@ -31,8 +35,19 @@ export function ranking(state: GameState): Character[] {
     .map((p) => p.character);
 }
 
-/** Creates a new game. Players are put in the fixed character turn order. */
-export function createGame(map: MapDef, setups: readonly PlayerSetup[]): GameState {
+/** What a new game can be given besides the map and the players. */
+export interface NewGameOptions {
+  /** Changes to the default settings (see `DEFAULT_SETTINGS`). */
+  readonly settings?: Partial<GameSettings>;
+  /** The items each player chose before the game (up to 3, all from the map's list). Nobody has items without this. */
+  readonly startItems?: Partial<Readonly<Record<Character, readonly ItemId[]>>>;
+}
+
+/**
+ * Creates a new game. Players are put in the fixed character turn order. The first player's turn has begun:
+ * if it is a bonus turn (for example when the first bonus is on turn 1), `pending` is set.
+ */
+export function createGame(map: MapDef, setups: readonly PlayerSetup[], options: NewGameOptions = {}): GameState {
   if (setups.length < 2 || setups.length > CHARACTERS.length) {
     throw new Error(`A game needs 2 to ${CHARACTERS.length} players, got ${setups.length}.`);
   }
@@ -41,12 +56,21 @@ export function createGame(map: MapDef, setups: readonly PlayerSetup[]): GameSta
     if (seen.has(character)) throw new Error(`Character ${character} is used more than once.`);
     seen.add(character);
   }
+  const settings = makeSettings(options.settings);
 
-  const players: PlayerState[] = [...setups]
+  const players = [...setups]
     .sort((a, b) => CHARACTERS.indexOf(a.character) - CHARACTERS.indexOf(b.character))
-    .map((s) => ({ character: s.character, kind: s.kind, items: startingStash(), position: 0, place: null, shielded: false }));
+    .map((s) => {
+      const chosen = options.startItems?.[s.character] ?? [];
+      const problems = startItemProblems(map, chosen);
+      if (problems.length > 0) throw new Error(`${s.character}: ${problems.join(' ')}`);
+      return { character: s.character, kind: s.kind, items: stashOf(chosen), position: 0, place: null, turns: 0, shielded: false } as PlayerState;
+    })
+    .map((p) => ({ ...p }));
 
-  return { map, players, current: 0, over: false, turn: freshTurn() };
+  const first = players[0];
+  const pending: PendingPick | null = first ? beginTurn(settings, first, []) : null;
+  return { map, settings, pending, players, current: 0, over: false, turn: freshTurn() };
 }
 
 /** The index of the highest roll (the first one if they are equal). */
@@ -119,7 +143,12 @@ export function playTurn(state: GameState, rng: Rng, keep?: number): TurnResult 
 
   const over = endIfOver(scene);
   const current = over ? state.current : nextUnfinished(scene.players, state.current);
-  // The turn comes to the next player: their Energy Shield, if any, is gone.
-  if (!over) expireShield(scene, current);
-  return { state: { map, players: scene.players, current, over, turn: freshTurn() }, events: scene.events };
+  // The turn comes to the next player: their Energy Shield, if any, is gone, and their turn may start with a bonus.
+  let pending: PendingPick | null = null;
+  if (!over) {
+    expireShield(scene, current);
+    const next = scene.players[current];
+    pending = next ? beginTurn(state.settings, next, scene.events) : null;
+  }
+  return { state: { map, settings: state.settings, pending, players: scene.players, current, over, turn: freshTurn() }, events: scene.events };
 }

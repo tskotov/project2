@@ -69,11 +69,11 @@ Every special square triggers when a player **stops on it**.
 - If a "back" movement (e.g. −10 squares) would go below the start, the player **goes to the start**.
 
 ### 5. Special items
-Special items are obtained on the **Good or Bad** square. In addition, **every player starts the game with one Lucky Eight**.
+Special items are obtained on the **Good or Bad** square, and by **choosing** them: before the game and every few turns (see *Choosing items* below). Nobody starts with a free item.
 
 | Item | Effect |
 |---|---|
-| **Lucky Eight** | The die rolled this turn has **8 sides** (1–8) instead of 6. Use it before rolling. Every player starts with one. |
+| **Lucky Eight** | The die rolled this turn has **8 sides** (1–8) instead of 6. Use it before rolling. |
 | **Timo's Cannon** | Use it before rolling and **pick a square with at least one player on it** (your own square too; the start cannot be picked). A number from **1 to 3** is chosen at random, and **every player on that square** (you too, if you are there) is **pushed back** by that number, but never below the start. Each pushed player **lands like after a normal move**: a snake, ladder or special square under them takes effect (the 10-effect chain limit applies to each one). A player pushed onto a ladder that reaches the last square finishes. A cannonball hits the square with a bang (flash, shock ring, flying debris, smoke, a little shake of the view). You can cancel the choice (Esc or the Cancel button) and the item is not used up. *Named after Timo, the son of the game's author.* |
 | **Energy Shield** | Use it before rolling. You are wrapped in a **bubble of energy**: **until your next turn, items used by other players cannot target you.** For example, with Timo's Cannon a shot at your square hits the other players there but not you, and a square where everybody is shielded cannot be picked at all. It only stops **other players' items**: your own rolls and moves, and the squares you stop on (a Mice Square, a snake, ...), still work on you as usual. The shield drops when the turn comes back to you. It is your one item for the turn like any other, and then you roll as usual. Shown as a glowing bubble around the figure (it pops up, flares when it stops a shot, and fades away), and as a small shield next to your name in the player list. |
 | **Double Roll** | Use it before rolling. When you roll, the dice are rolled **twice**; you see **both rolls** and **choose the one to keep** (click the die you want, or press **1** or **2**); the other roll is thrown away. Your token then moves by the roll you kept, and the squares you stop on work as usual. It is your one item for the turn like any other. The computer does not use items; if it ever had one, it would keep the higher roll. |
@@ -83,12 +83,34 @@ Special items are obtained on the **Good or Bad** square. In addition, **every p
 
 **Holding and using items:**
 - Items can be **saved for later use**.
-- A player can hold up to **3 items** at once, in 3 **slots**. A player starts with one item (Lucky Eight) in slot 1.
+- A player can hold up to **3 items** at once, in 3 **slots**. The stash **starts empty**; the player fills it by choosing items (see below).
 - A new item goes to the **next free slot** (for example, with an item in slot 1, the new one goes to slot 2). When an item is used, its slot becomes free and the **other items do not move**.
 - If the player already holds 3 items and gets a new one, they can **swap** the new item for one they hold (the swapped-out item is dropped), or keep what they have and drop the new item.
 - Items can only be used **during the player's own turn**, and **only one item per turn**.
 - Most items are used by the player on their own turn, before rolling. Some later items will **react to a game action** instead (for example re-rolling a certain dice value, or an effect when the player stops on a particular square). The rules therefore need places in the turn where such items can be used. Only the "before rolling" kind exists for now.
 - **AI players ignore items** for now. When an AI picks up an item with a full stash, the new item is dropped.
+
+**Choosing items:**
+- **Before the game** (before the first turn) **every player chooses their starting items**, one after another from the list. **Nobody gets a free Lucky Eight any more.** Every player chooses for themselves.
+- **Bonus items during the game:** on a player's **own turn** number *first bonus turn*, then every *N* turns after it (by default the player's 4th, 7th, 10th turn, ...), the player gets a **bonus pick**: a pop-up lets them choose an item to add, **or not add one**. Only then does the turn go on as usual: the player may use an item (one per turn, so the new one can be used the same turn) and roll. Players who have already finished get no more items.
+- **The list:** **every item available on the map** (the `items:` list of the map file). The same item can be chosen again and again, and several players can choose the same item.
+- **Full stash:** a bonus item works like the developer **I** key does now: if the three slots are full, the player chooses to **replace** one of the items they hold (the replaced one is dropped) or to **drop** the new one.
+- **Hidden first picks:** the starting items are **hidden until everybody has chosen**; then the game starts and everybody sees the items in the player list.
+- **Time:** **10 seconds for each item**: 30 seconds before the game (for 3 items) and 10 seconds for a bonus item. When the time is up, the missing items are chosen at random (for a bonus pick with a full stash: the new item is dropped, nothing changes). This also covers a player who is away or disconnected.
+- **Computer players** choose at random, both the starting items and the bonus ones (they still do not use items for now, see above). With a full stash the computer's bonus item is dropped.
+- **Settings when a game is created** (in the New Game window, and for an online game the host sets them in the lobby; everybody sees them):
+
+  | Setting | Values | Default |
+  |---|---|---|
+  | Starting items (chosen before the game) | 0 to 3 | 3 |
+  | Bonus items (switch) | On / Off | On |
+  | Items per bonus | 1 to 3 | 1 |
+  | Bonus every *X* turns | 1 to 15 | 3 |
+  | First bonus on turn | 0 to 15 (0 is the same as 1) | 4 |
+
+  The **Bonus items** switch turns the bonus items of the game off (the three values below it are then hidden). With 0 starting items nobody chooses before the game and everybody begins with an empty stash. "Turn" always means the player's **own** turn (their 1st, 2nd, ... turn).
+- **In the game:** everybody chooses on their own screen in secret (a window with every item of the map, its picture and what it does; click an item to add it, click a chosen one to remove it; in a game on one computer the humans choose one after another). At a bonus pick a window opens with the items and **Take no item**; with a full stash a second window asks which item to replace, or to drop the new one. The other players see "Lila is choosing an item…". With **Items per bonus** above 1 the picks come one after another. A countdown shows the time in online games.
+- **Timer:** only in online games. A local game, where people share one screen, has no timer. Starting picks cannot be skipped; a bonus pick can.
 
 **How items are shown:**
 - The items of the player whose turn it is are shown at the top of the screen, in the middle, as 3 flat squares (a bit bigger than a board square). A human player clicks an item to use it.
@@ -159,11 +181,13 @@ A ladder and ranking for the multiplayer game.
 
 ### 12. Online play
 - **Play Online** (start menu): enter a name, then **Create a game** or **Join** with a four-letter code (or open a link like `/?room=ABCD`).
-- **Lobby:** the host sees the same seats as in New Game (a seat is **a person, the computer, or empty**) and the map list. A new room has the host on Lila and the computer on Luna. A friend who joins takes the first free seat (or stands up and only watches); anyone can **Sit here** on an empty seat or **Stand up**. The host sets seats to Computer or Empty, picks the map and presses **Start game** (2 to 6 players, at least one human). Everybody in the room, also someone who comes late, sees the same game; someone without a seat **watches**.
+- **Lobby:** the host sees the same seats as in New Game (a seat is **a person, the computer, or empty**) and the map list. A new room has the host on Lila and the computer on Luna. A friend who joins takes the first free seat (or stands up and only watches); anyone can **Sit here** on an empty seat or **Stand up**. The host sets seats to Computer or Empty, picks the map, sets the item settings (everybody sees them) and presses **Start game** (2 to 6 players, at least one human). Everybody in the room, also someone who comes late, sees the same game; someone without a seat **watches**.
+- **Choosing starting items:** after **Start game** the room first goes to the item window: every person chooses their starting items on their own screen, in secret, with **10 seconds for each item** (30 seconds for 3). The others see who is still choosing. When everybody is ready, or the time is up (what is missing is chosen at random; someone who left or is disconnected gets random items), the game starts. The host can stop it with "Back to the lobby". With 0 starting items the game starts at once.
 - **During a game:** each person plays only their own character. The server rolls the dice and decides everything; the pages show it. While someone else (or the computer) plays you see "Waiting for Jake…". A **Leave game** button hands your character to the computer.
 - **Disconnects:** the page reconnects by itself (a banner says so) and the server puts the player back into the game, also after a reload (the room code is in the page address). If a player's connection is gone, their turn waits 30 seconds, and then the computer plays for them until they are back. A player who leaves for good is replaced by the computer for the rest of the game. A room nobody is connected to is removed after 10 minutes. (The disconnect rule is a first version: it does not say what the final ranking is for players who quit; see *Deferred decisions*.)
 - **After the game:** the ranking is shown; the host takes everybody back to the lobby (seats stay as they were) to play again.
 - **Identity:** no accounts yet. The browser keeps a random secret token and a name; the token is how the server recognises the player. `?as=bob` in the page address gives a tab its own identity, so one browser can play against itself.
+- **Bonus items online:** a bonus pick has a time limit of 10 seconds per item; when it runs out, an item is chosen at random (a full stash drops it). The timer starts when every screen has shown the offer.
 - **Not yet:** accounts and login, a leaderboard, saving finished games, a turn timer for players who are connected but idle, chat.
 
 ## Deferred decisions (to define later)
@@ -201,11 +225,13 @@ Not needed for the MVP. To be revisited after it.
 - **Game setup (the New Game window):** when the player clicks **Start Game** in the start menu, a pop-up window called **New Game** opens over the menu (Esc, Cancel, or a click outside closes it). It sets:
   - **Players:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Each row shows the **head** of the character (a round portrait with a ring in the character's color) on the left of the name. Characters are cosmetic.
   - **Map:** which map to play. The list shows every file in the `maps` folder by its `name` (sorted by name, so Map 42 comes first), and a new map file appears there by itself. Under the list, a **hint describes the chosen map**: its size and layout (for example "49 squares · 7 × 7 spiral") and a pill for every kind of square it has with the count (for example "Min Square ×8", "Mice Square ×3"). Hovering a pill says what that square does. The hint is **worked out from the map itself** (every square is asked what it is), so any future map, or any future kind of square, is listed automatically and nobody has to keep a list up to date.
-  The window remembers the last choice, so "Change players" on the result screen reopens it as it was.
+  - **Items:** the item settings (starting items, and the bonus items switch with *Items per bonus*, *Bonus every X turns* and *First bonus on turn*), with a one-line summary of what they mean. See *Choosing items*.
+  After **Start game**, every human chooses their starting items (when there are any), then the game starts.
+  The window remembers the last choice (also the item settings), so "Change players" on the result screen reopens it as it was.
 - **Several humans:** with **Start Game** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. To play on different computers use **Play Online** (see *Online play*).
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
-- **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight** (every player starts with one), **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
+- **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight**, **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*), chosen by the players before the game and as bonus items during it (see *Choosing items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
 - **Special squares:** Min Square, 13 Womp Womp, the Mice Square and the Reroll square only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).

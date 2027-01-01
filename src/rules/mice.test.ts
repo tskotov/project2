@@ -12,10 +12,15 @@ const BOTH: Stash = ['lucky_eight', 'timos_cannon', null];
 
 /** Lila (human), Luna (AI) at the given squares. Lila holds `items`. */
 function game(positions: Partial<Record<Character, number>>, items: Stash, map: MapDef = starter): GameState {
-  const state = createGame(map, [
-    { character: 'Lila', kind: 'human' },
-    { character: 'Luna', kind: 'ai' },
-  ]);
+  const state = createGame(
+    map,
+    [
+      { character: 'Lila', kind: 'human' },
+      { character: 'Luna', kind: 'ai' },
+    ],
+    // Luna holds a Lucky Eight (when the map has that item).
+    { startItems: map.items.includes('lucky_eight') ? { Luna: ['lucky_eight'] } : {} },
+  );
   return {
     ...state,
     players: state.players.map((p) => ({

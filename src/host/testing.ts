@@ -4,16 +4,20 @@ import type { Timers } from './gameHost.js';
 
 /** A clock for tests: time only moves when the test says so. */
 export class FakeClock implements Timers {
-  private now = 0;
+  private time = 0;
   private nextId = 1;
   private readonly tasks = new Map<number, { at: number; run: () => void }>();
 
   after(ms: number, run: () => void): () => void {
     const id = this.nextId++;
-    this.tasks.set(id, { at: this.now + ms, run });
+    this.tasks.set(id, { at: this.time + ms, run });
     return () => {
       this.tasks.delete(id);
     };
+  }
+
+  now(): number {
+    return this.time;
   }
 
   get pending(): number {
@@ -22,7 +26,7 @@ export class FakeClock implements Timers {
 
   /** Moves time forward and runs what is due, in order (including what that schedules). */
   advance(ms: number): void {
-    const end = this.now + ms;
+    const end = this.time + ms;
     for (;;) {
       let nextId: number | null = null;
       let nextAt = Infinity;
@@ -35,10 +39,10 @@ export class FakeClock implements Timers {
       if (nextId === null) break;
       const task = this.tasks.get(nextId);
       this.tasks.delete(nextId);
-      this.now = Math.max(this.now, nextAt);
+      this.time = Math.max(this.time, nextAt);
       task?.run();
     }
-    this.now = end;
+    this.time = end;
   }
 }
 

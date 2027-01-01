@@ -39,6 +39,7 @@ const realTimers: Timers = {
     const handle = setTimeout(run, ms);
     return () => clearTimeout(handle);
   },
+  now: () => Date.now(),
 };
 
 /** The most messages one connection may send per second. A person sends a handful. */

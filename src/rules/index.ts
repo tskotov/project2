@@ -8,3 +8,4 @@ export * from './items.js';
 export * from './squares.js';
 export * from './mapset.js';
 export * from './session.js';
+export * from './settings.js';

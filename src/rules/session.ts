@@ -1,14 +1,16 @@
 import { cannonTargets, canUseItem, giveItem, ITEMS, useItem } from './items.js';
 import { playTurn, rollTwice, type TurnResult } from './game.js';
 import type { Rng } from './rng.js';
+import { randomItems } from './settings.js';
 import { STASH_SIZE, type GameState, type ItemId, type MapDef } from './types.js';
 
 /**
  * What the player whose turn it is can ask for. This is the whole conversation between a player and the
  * game: the client (or a computer player) sends one of these, and `applyAction` plays it.
  *
- * A turn goes: (use one item,) `roll`, and after a Double Roll `choose_roll`. A turn is over when a roll
- * has been played (`roll`, or `choose_roll` after a Double Roll).
+ * A turn goes: (choose bonus items, when the turn starts with a bonus,) (use one item,) `roll`, and after a
+ * Double Roll `choose_roll`. A turn is over when a roll has been played (`roll`, or `choose_roll` after a
+ * Double Roll).
  */
 export type Action =
   /** Use the item in `slot` (0..2) before rolling. Timo's Cannon also needs the `square` it fires at. */
@@ -17,6 +19,11 @@ export type Action =
   | { readonly type: 'roll' }
   /** After a Double Roll: keep roll number `keep` (0 or 1) and play the turn with it. */
   | { readonly type: 'choose_roll'; readonly keep: number }
+  /**
+   * A bonus item (see `GameState.pending`): take `item`, or take nothing (`null`). With a full stash the new item
+   * is dropped, unless `replace` names the slot (0..2) of an item to throw away instead.
+   */
+  | { readonly type: 'choose_item'; readonly item: ItemId | null; readonly replace?: number }
   /** Dev shortcut: the current player picks up `item` (`replace`: the slot to swap if the stash is full). */
   | { readonly type: 'dev_give_item'; readonly item: ItemId; readonly replace?: number };
 
@@ -40,6 +47,7 @@ function isIndex(value: unknown, length: number): value is number {
 export function applyAction(state: GameState, action: Action, rng: Rng): TurnResult {
   if (state.over) throw new ActionError('The game is over.');
   const waitingForChoice = state.turn.rolls !== null;
+  if (state.pending && action.type !== 'choose_item') throw new ActionError('Choose your bonus item first.');
 
   switch (action.type) {
     case 'use_item': {
@@ -67,6 +75,26 @@ export function applyAction(state: GameState, action: Action, rng: Rng): TurnRes
       if (!isIndex(action.keep, rolls.length)) throw new ActionError('Choose the first or the second roll.');
       return playTurn(state, rng, action.keep);
     }
+    case 'choose_item': {
+      const pending = state.pending;
+      if (!pending) throw new ActionError('There is no bonus item to choose.');
+      const left = pending.left - 1;
+      const next = left > 0 ? { ...pending, left } : null;
+      if (action.item === null) {
+        return { state: { ...state, pending: next }, events: [{ type: 'item_skipped', character: pending.character }] };
+      }
+      if (!state.map.items.includes(action.item)) throw new ActionError('That item is not on this map.');
+      if (action.replace !== undefined && !isIndex(action.replace, STASH_SIZE)) {
+        throw new ActionError('There is no such item slot.');
+      }
+      const whenFull = action.replace === undefined ? 'drop' : { replace: action.replace };
+      try {
+        const given = giveItem(state, pending.character, action.item, whenFull);
+        return { state: { ...given.state, pending: next }, events: given.events };
+      } catch (error) {
+        throw new ActionError(error instanceof Error ? error.message : String(error));
+      }
+    }
     case 'dev_give_item': {
       if (!state.map.items.includes(action.item)) throw new ActionError('That item is not on this map.');
       const player = state.players[state.current];
@@ -85,10 +113,12 @@ export function applyAction(state: GameState, action: Action, rng: Rng): TurnRes
 }
 
 /**
- * What a computer player (or a player who is away) does now: roll, and after a Double Roll keep the higher
- * roll. It does not use items for now.
+ * What a computer player (or a player who is away, or one who ran out of time) does now: takes a random item
+ * of the map when a bonus is offered (a full stash drops it), otherwise rolls, and after a Double Roll keeps
+ * the higher roll. It does not use items for now.
  */
-export function autoAction(state: GameState): Action {
+export function autoAction(state: GameState, rng: Rng): Action {
+  if (state.pending) return { type: 'choose_item', item: randomItems(state.map, 1, rng)[0] ?? null };
   const rolls = state.turn.rolls;
   if (!rolls) return { type: 'roll' };
   return { type: 'choose_roll', keep: rolls.indexOf(Math.max(...rolls)) };

@@ -1352,3 +1352,103 @@ button,
     padding: 14px 20px;
   }
 }
+
+/* ---- choosing items: settings, the starting pick and the bonus pop-up ---- */
+
+.item-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.bonus-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
+.setting-label {
+  font-weight: 600;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepper output {
+  min-width: 5.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper .step {
+  width: 36px;
+  padding: 4px 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.setting-note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.screen.picking .screen-box {
+  width: min(640px, 94vw);
+}
+
+.who-picks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+
+.who-picks .head {
+  width: 40px;
+  height: 40px;
+}
+
+.chosen-items {
+  margin: 12px 0;
+}
+
+.chosen-items .item-slot {
+  width: 72px;
+  height: 72px;
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.countdown.urgent {
+  color: #c0392b;
+}
+
+@media (max-width: 760px) {
+  .setting-row {
+    flex-wrap: wrap;
+  }
+
+  .bonus-details {
+    margin-left: 6px;
+    padding-left: 8px;
+  }
+}

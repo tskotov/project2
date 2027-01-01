@@ -14,6 +14,8 @@ import type { Batch } from '../protocol/index.js';
 /** Runs a function later. Returns a function that cancels it. Injected, so tests can use a fake clock. */
 export interface Timers {
   after(ms: number, run: () => void): () => void;
+  /** The time now, in milliseconds (only differences are used). */
+  now(): number;
 }
 
 export interface HostOptions {
@@ -23,9 +25,14 @@ export interface HostOptions {
   readonly ackTimeoutMs: number;
   /** How long the game waits for a player who is away (disconnected) before the computer plays for them. */
   readonly graceMs: number;
+  /**
+   * How long a person has for each bonus item (`GameState.pending`) before the computer picks one at random.
+   * 0 = no limit (a game where people share one screen).
+   */
+  readonly pickMs: number;
 }
 
-export const DEFAULT_HOST_OPTIONS: HostOptions = { aiThinkMs: 700, ackTimeoutMs: 20_000, graceMs: 30_000 };
+export const DEFAULT_HOST_OPTIONS: HostOptions = { aiThinkMs: 700, ackTimeoutMs: 20_000, graceMs: 30_000, pickMs: 10_000 };
 
 export interface GameHostDeps {
   readonly rng: Rng;
@@ -50,6 +57,10 @@ export interface GameHostDeps {
  * Pace: the host does not wait for animations to decide a human's move, but it waits for every screen
  * to say it has shown the last step (`ack`) before the computer plays on, so the game does not run ahead
  * of what people see. A screen that never answers is skipped after `ackTimeoutMs`.
+ *
+ * Bonus items: when a turn starts with a bonus (`state.pending`) the current player chooses with `choose_item`.
+ * A person has `pickMs` for each pick (the timer starts when every screen has shown it); when the time is up,
+ * or for the computer and for a player who is away, a random item is taken (`autoAction`).
  *
  * A viewer is a screen that watches (and maybe plays). A player whose screen is gone (`setPresent(id, false)`)
  * is replaced by the computer after `graceMs`, until they come back.
@@ -175,7 +186,8 @@ export class GameHost {
     if (player.kind === 'ai') return this.options.aiThinkMs;
     const owner = this.owners[player.character];
     if (owner === undefined) return this.options.aiThinkMs;
-    if (this.present.has(owner)) return null;
+    // A person who is there plays on their own; only a bonus pick has a time limit.
+    if (this.present.has(owner)) return this.state.pending && this.options.pickMs > 0 ? this.options.pickMs : null;
     return this.autopilot.has(owner) ? this.options.aiThinkMs : this.options.graceMs;
   }
 
@@ -210,6 +222,6 @@ export class GameHost {
     const owner = this.owners[player.character];
     // A human who is not there (their grace time ran out) is on autopilot until they come back.
     if (player.kind === 'human' && owner !== undefined && !this.present.has(owner)) this.autopilot.add(owner);
-    this.play(autoAction(this.state));
+    this.play(autoAction(this.state, this.deps.rng));
   }
 }

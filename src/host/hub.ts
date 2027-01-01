@@ -174,6 +174,12 @@ export class Hub {
       case 'set_map':
         inRoom().setMap(player, message.mapId);
         return;
+      case 'set_settings':
+        inRoom().setSettings(player, message.settings);
+        return;
+      case 'start_items':
+        inRoom().startItems(player, message.items, message.done);
+        return;
       case 'set_seat':
         inRoom().setSeat(player, message.character, message.seat);
         return;

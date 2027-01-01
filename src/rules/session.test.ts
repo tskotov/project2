@@ -108,17 +108,17 @@ describe('applyAction', () => {
 
 describe('autoAction', () => {
   it('rolls, and keeps the higher roll after a Double Roll', () => {
-    expect(autoAction(game())).toEqual({ type: 'roll' });
+    expect(autoAction(game(), fixedRng([]))).toEqual({ type: 'roll' });
     const doubled = applyAction(game({ 0: 'double_roll' }), { type: 'use_item', slot: 0 }, fixedRng([])).state;
     const rolled = applyAction(doubled, { type: 'roll' }, fixedRng([6, 3])).state;
-    expect(autoAction(rolled)).toEqual({ type: 'choose_roll', keep: 0 });
+    expect(autoAction(rolled, fixedRng([]))).toEqual({ type: 'choose_roll', keep: 0 });
     const rolled2 = applyAction(doubled, { type: 'roll' }, fixedRng([3, 6])).state;
-    expect(autoAction(rolled2)).toEqual({ type: 'choose_roll', keep: 1 });
+    expect(autoAction(rolled2, fixedRng([]))).toEqual({ type: 'choose_roll', keep: 1 });
   });
 
   it('always plays a legal action', () => {
     let state = game();
-    for (let i = 0; i < 12 && !state.over; i++) state = applyAction(state, autoAction(state), fixedRng([3])).state;
+    for (let i = 0; i < 12 && !state.over; i++) state = applyAction(state, autoAction(state, fixedRng([3])), fixedRng([3])).state;
     expect(state.players[0]?.position).toBeGreaterThan(0);
   });
 });

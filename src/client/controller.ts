@@ -1,4 +1,5 @@
 import { isTouchScreen } from './boardTouch.js';
+import type { BonusRequest } from './itemScreens.js';
 import {
   ITEMS,
   STASH_SIZE,
@@ -66,6 +67,10 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
           : '';
       return `${who(event.character)} fires ${ITEM_INFO.timos_cannon.name} at square ${event.square}! Everybody there is blasted back ${event.steps}.${blocked}`;
     }
+    case 'bonus_offer':
+      return `${who(event.character)} gets a bonus item to choose.`;
+    case 'item_skipped':
+      return `${who(event.character)} takes no item.`;
     case 'shield_down':
       return `${who(event.character)}'s ${ITEM_INFO.energy_shield.name} fades.`;
     case 'mouse_stole':
@@ -101,6 +106,16 @@ export interface GameCallbacks {
     item: ItemId,
     stash: Stash,
   ): Promise<'drop' | { readonly replace: number }>;
+  /**
+   * A bonus item is offered to a human: shows the items of the map and resolves with what they chose (an item,
+   * or null for "none"; `replace` when they chose an item to throw away because the stash is full). Resolves with
+   * null when `signal` is aborted (the host went on without them, for example because the time was up).
+   */
+  chooseBonusItem(
+    request: BonusRequest,
+    stash: Stash,
+    signal: AbortSignal,
+  ): Promise<{ readonly item: ItemId | null; readonly replace?: number } | null>;
   /** Dev shortcut: shows the items of the map; resolves with the picked item, or null if the player closed it. */
   chooseDevItem(items: readonly ItemId[]): Promise<ItemId | null>;
 }
@@ -280,8 +295,11 @@ export class GameController {
     }
     const player = currentPlayer(state);
     if (player.kind === 'human' && this.link.controls.has(player.character)) {
-      if (state.turn.rolls) this.beginChoice();
+      if (state.pending) this.beginBonus(player);
+      else if (state.turn.rolls) this.beginChoice();
       else this.beginTurn(player);
+    } else if (state.pending) {
+      this.hud.setChoosing(player.character);
     } else {
       this.hud.setWaiting(player.character, player.kind === 'human');
     }
@@ -314,6 +332,28 @@ export class GameController {
       if (keep < 0 || this.stopped) return;
       this.cancelInput = null;
       this.send({ type: 'choose_roll', keep });
+    });
+  }
+
+  /** The turn starts with a bonus: the player chooses an item (or none) in a pop-up. The turn goes on after the last pick. */
+  private beginBonus(player: PlayerState): void {
+    const pending = this.state.pending;
+    if (!pending) return;
+    const abort = new AbortController();
+    this.cancelInput = () => abort.abort();
+    this.setBusy(true);
+    const online = this.link.bonusSeconds !== null;
+    const request: BonusRequest = {
+      character: player.character,
+      items: this.state.map.items,
+      left: pending.left,
+      seconds: online ? this.link.bonusSeconds : null,
+    };
+    void this.callbacks.chooseBonusItem(request, player.items, abort.signal).then((choice) => {
+      this.setBusy(false);
+      if (!choice || this.stopped) return;
+      this.cancelInput = null;
+      this.send({ type: 'choose_item', item: choice.item, replace: choice.replace });
     });
   }
 

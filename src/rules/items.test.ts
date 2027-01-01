@@ -1,18 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame, currentPlayer, playTurn } from './game.js';
-import { canUseItem, giveItem, nextFreeSlot, startingStash, useItem } from './items.js';
+import { canUseItem, giveItem, nextFreeSlot, stashOf, useItem } from './items.js';
 import { parseMap } from './map.js';
 import { fixedRng, seededRng } from './rng.js';
 import { STASH_SIZE, type GameState, type ItemId, type Stash } from './types.js';
 
 const starter = parseMap(readFileSync(new URL('../../maps/starter-42.yaml', import.meta.url), 'utf8'));
 
+/** Both players start with one Lucky Eight (chosen before the game). */
 const twoPlayers = (): GameState =>
-  createGame(starter, [
-    { character: 'Lila', kind: 'human' },
-    { character: 'Luna', kind: 'ai' },
-  ]);
+  createGame(
+    starter,
+    [
+      { character: 'Lila', kind: 'human' },
+      { character: 'Luna', kind: 'ai' },
+    ],
+    { startItems: { Lila: ['lucky_eight'], Luna: ['lucky_eight'] } },
+  );
 
 /** Same game, but Lila holds exactly this stash. */
 function withStash(state: GameState, items: Stash, who = 0): GameState {
@@ -24,18 +29,26 @@ const A: ItemId = 'lucky_eight';
 const noRng = fixedRng([]);
 
 describe('starting stash', () => {
-  it('gives every player one Lucky Eight in the first slot and two free slots', () => {
-    const state = twoPlayers();
+  it('is empty: nobody gets a free item, players choose their own before the game', () => {
+    const state = createGame(starter, [
+      { character: 'Lila', kind: 'human' },
+      { character: 'Luna', kind: 'ai' },
+    ]);
     for (const player of state.players) {
-      expect(player.items).toEqual(['lucky_eight', null, null]);
+      expect(player.items).toEqual([null, null, null]);
       expect(player.items).toHaveLength(STASH_SIZE);
     }
   });
 
-  it('does not share the stash between players', () => {
+  it('holds the chosen items in the first slots', () => {
+    const state = twoPlayers();
+    for (const player of state.players) expect(player.items).toEqual(['lucky_eight', null, null]);
+  });
+
+  it('is not shared between players', () => {
     const state = twoPlayers();
     expect(state.players[0]?.items).not.toBe(state.players[1]?.items);
-    expect(startingStash()).not.toBe(startingStash());
+    expect(stashOf()).not.toBe(stashOf());
   });
 });
 

@@ -1,9 +1,10 @@
-import type { Character, PlayerSetup } from '../rules/index.js';
+import { CHARACTERS, type Character, type ItemId, type PlayerSetup } from '../rules/index.js';
 import type { RoomInfo, ServerMessage } from '../protocol/index.js';
 import type { GameController } from './controller.js';
 import type { GameLink } from './net/link.js';
 import { OnlineClient, serverUrl, type ConnectionStatus } from './net/online.js';
 import { remoteLink } from './net/remoteLink.js';
+import { itemSelectScreen, pickingWaitScreen } from './itemScreens.js';
 import { lobbyScreen, onlineEntryScreen, onlineResultScreen, onlineStatusScreen } from './onlineScreens.js';
 
 export interface OnlineUi {
@@ -17,7 +18,7 @@ export interface OnlineUi {
   onExit(): void;
 }
 
-type Mode = 'connecting' | 'entry' | 'joining' | 'lobby' | 'game';
+type Mode = 'connecting' | 'entry' | 'joining' | 'lobby' | 'picking' | 'game';
 
 
 /** Reads from localStorage, or null when the browser does not allow it. */
@@ -72,6 +73,9 @@ export class OnlineFlow {
   private readonly leaveButton = document.createElement('button');
   private stopped = false;
   private name: string;
+  /** While the room chooses starting items: what this player has chosen so far, and which window is up. */
+  private draft: ItemId[] = [];
+  private pickShown: 'select' | 'wait' | null = null;
 
   constructor(
     private readonly ui: OnlineUi,
@@ -237,7 +241,12 @@ export class OnlineFlow {
       }
       this.ranking = null;
       this.mode = 'lobby';
+      this.pickShown = null;
+      this.draft = [];
       this.showLobby(room);
+    } else if (room.phase === 'picking') {
+      this.mode = 'picking';
+      this.showPicking(room);
     } else if (this.mode === 'game') {
       // The room changed during or after a game (the host changed, someone left): keep the result up to date.
       if (this.ranking) this.showResult(this.ranking);
@@ -255,6 +264,8 @@ export class OnlineFlow {
     }
     this.game?.stop();
     this.ranking = null;
+    this.pickShown = null;
+    this.draft = [];
     this.ui.overlay.replaceChildren();
     const link = remoteLink(this.client, message, map, this.welcome.dev);
     this.mode = 'game';
@@ -311,12 +322,66 @@ export class OnlineFlow {
         maps: this.welcome?.maps ?? [],
         shareUrl: share.toString(),
         setMap: (mapId) => this.send({ type: 'set_map', mapId }),
+        setSettings: (settings) => this.send({ type: 'set_settings', settings }),
         setSeat: (character, seat) => this.send({ type: 'set_seat', character, seat }),
         sit: (character) => this.send({ type: 'sit', character }),
         stand: () => this.send({ type: 'stand' }),
         start: () => this.send({ type: 'start_game' }),
         leave: () => this.send({ type: 'leave_room' }),
       }),
+    );
+  }
+
+  /** The room is choosing starting items: a window to choose for a player, a waiting window for the others. */
+  private showPicking(room: RoomInfo): void {
+    const me = this.welcome?.playerId ?? '';
+    const picking = room.picking;
+    if (!picking) return;
+    const mySeat = CHARACTERS.find((c) => {
+      const seat = room.seats[c];
+      return seat.kind === 'human' && seat.playerId === me;
+    });
+    const map = this.welcome?.maps.find((m) => m.id === room.mapId);
+    const ready = picking.ready.includes(me);
+    if (mySeat && !ready && map) {
+      // The window stays as it is while the others finish (it keeps what the player has chosen).
+      if (this.pickShown === 'select') return;
+      this.pickShown = 'select';
+      this.ui.overlay.replaceChildren(
+        itemSelectScreen({
+          character: mySeat,
+          items: map.items,
+          count: picking.count,
+          seconds: picking.secondsLeft,
+          initial: this.draft,
+          doneLabel: 'Ready',
+          onChange: (items) => {
+            this.draft = items;
+            this.send({ type: 'start_items', items, done: false });
+          },
+          onDone: (items) => {
+            this.draft = items;
+            this.send({ type: 'start_items', items, done: true });
+          },
+        }),
+      );
+      return;
+    }
+    this.pickShown = 'wait';
+    const still = CHARACTERS.flatMap((c) => {
+      const seat = room.seats[c];
+      if (seat.kind !== 'human' || picking.ready.includes(seat.playerId)) return [];
+      return [room.members.find((m) => m.playerId === seat.playerId)?.name ?? c];
+    });
+    this.ui.overlay.replaceChildren(
+      pickingWaitScreen(
+        ready ? 'Waiting for the others' : 'Players are choosing their items',
+        still.length > 0
+          ? `Choices stay secret until the game starts. Still choosing: ${still.join(', ')}.`
+          : 'Starting the game…',
+        picking.secondsLeft,
+        () => this.send({ type: 'leave_room' }),
+      ),
     );
   }
 

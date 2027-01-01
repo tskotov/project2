@@ -8,6 +8,7 @@ import {
   seatProblems,
   shuffleSeats,
   type Character,
+  type GameSettings,
   type ItemId,
   type MapDef,
   type PlayerSetup,
@@ -29,10 +30,11 @@ import {
   type Hotkeys,
 } from './hotkeys.js';
 import { ITEM_INFO, itemImageUrl } from './itemArt.js';
+import { itemSettingsPanel } from './itemSettings.js';
 import { attachItemTooltip, hideItemTooltip } from './itemTooltip.js';
 import { summarizeMap } from './squareInfo.js';
 
-function el<K extends keyof HTMLElementTagNameMap>(
+export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
   text?: string,
@@ -43,7 +45,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function panel(...children: HTMLElement[]): HTMLElement {
+export function panel(...children: HTMLElement[]): HTMLElement {
   const screen = el('div', 'screen');
   const box = el('div', 'screen-box');
   box.append(...children);
@@ -296,6 +298,8 @@ const SEAT_ORDER: readonly Seat[] = ['human', 'ai', 'empty'];
 export interface GameSetup {
   readonly seats: Seats;
   readonly mapId: string;
+  /** How items are chosen (starting items, bonus items). */
+  readonly settings: GameSettings;
 }
 
 /**
@@ -312,6 +316,7 @@ export function setupScreen(
 ): HTMLElement {
   let seats: Seats = initial.seats;
   let mapId = maps.some((m) => m.id === initial.mapId) ? initial.mapId : (maps[0]?.id ?? '');
+  let settings: GameSettings = initial.settings;
 
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') cancel();
@@ -330,7 +335,7 @@ export function setupScreen(
   start.addEventListener('click', () => {
     if (seatProblems(seats).length === 0 && mapId) {
       close();
-      onStart({ seats, mapId });
+      onStart({ seats, mapId, settings });
     }
   });
   const back = el('button', 'back', 'Cancel');
@@ -346,8 +351,15 @@ export function setupScreen(
 
   const mapChoices = el('div', 'chips');
   const mapDetails = el('div', 'map-details');
+  const itemSettings = el('div');
 
   const render = (): void => {
+    itemSettings.replaceChildren(
+      itemSettingsPanel(settings, true, (changed) => {
+        settings = changed;
+        render();
+      }),
+    );
     rows.replaceChildren();
     for (const character of CHARACTERS) {
       const row = el('li', 'seat');
@@ -422,6 +434,8 @@ export function setupScreen(
     el('h2', undefined, 'Map'),
     mapChoices,
     mapDetails,
+    el('h2', undefined, 'Items'),
+    itemSettings,
     start,
     back,
   );

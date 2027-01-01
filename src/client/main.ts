@@ -1,9 +1,20 @@
-import { MapValidationError, type MapDef, type PlayerSetup } from '../rules/index.js';
+import {
+  CHARACTERS,
+  DEFAULT_SETTINGS,
+  MapValidationError,
+  mathRng,
+  randomItems,
+  type Character,
+  type ItemId,
+  type MapDef,
+  type PlayerSetup,
+} from '../rules/index.js';
 import './style.css';
 import { GameController, type GameCallbacks } from './controller.js';
 import { preloadEmblems } from './faceTexture.js';
 import { preloadFigures } from './figures.js';
 import { getHotkeys, saveHotkeys } from './hotkeys.js';
+import { itemSelectScreen, bonusPickScreen } from './itemScreens.js';
 import { loadMaps } from './maps.js';
 import type { GameLink } from './net/link.js';
 import { localLink } from './net/localLink.js';
@@ -45,6 +56,7 @@ try {
 let setup: GameSetup = {
   seats: { Lila: 'human', Luna: 'ai', May: 'empty', Jake: 'empty', Alex: 'empty', Zoro: 'empty' },
   mapId: maps[0]?.id ?? '',
+  settings: DEFAULT_SETTINGS,
 };
 preloadFigures();
 // The look of the board. It is the wooden theme unless the page address says otherwise (?theme=classic).
@@ -83,7 +95,7 @@ function showSetup(): void {
       maps,
       (picked) => {
         setup = picked;
-        startGame();
+        void startGame();
       },
       showMenu,
     ),
@@ -101,6 +113,38 @@ function dialogs(): Omit<GameCallbacks, 'onGameOver'> {
             resolve(choice);
           }),
         );
+      });
+    },
+    chooseBonusItem(request, stash, signal) {
+      return new Promise((resolve) => {
+        if (signal.aborted) {
+          resolve(null);
+          return;
+        }
+        let shown: HTMLElement | null = null;
+        const finish = (value: { item: ItemId | null; replace?: number }): void => {
+          signal.removeEventListener('abort', onAbort);
+          overlay.replaceChildren();
+          resolve(value);
+        };
+        // The host went on without the player (the time was up): take the window away.
+        const onAbort = (): void => {
+          if (shown && overlay.contains(shown)) overlay.replaceChildren();
+          resolve(null);
+        };
+        signal.addEventListener('abort', onAbort);
+        shown = bonusPickScreen(request, (item) => {
+          if (item === null || stash.includes(null)) {
+            finish({ item });
+            return;
+          }
+          // A full stash: the player throws the new item away, or one they hold.
+          shown = fullStashScreen(request.character, item, stash, (choice) =>
+            finish(choice === 'drop' ? { item } : { item, replace: choice.replace }),
+          );
+          overlay.replaceChildren(shown);
+        });
+        overlay.replaceChildren(shown);
       });
     },
     chooseDevItem(items) {
@@ -123,15 +167,54 @@ function makeGame(link: GameLink, onGameOver: (ranking: readonly PlayerSetup[]) 
   return game;
 }
 
-/** A game on this computer (no server needed): the humans share the screen. */
-function startGame(): void {
+/**
+ * A game on this computer (no server needed): the humans share the screen. Every human chooses their starting
+ * items first, one after another (the computer players get random ones), then the game starts.
+ */
+async function startGame(): Promise<void> {
   current?.stop();
   overlay.replaceChildren();
   const map = maps.find((m) => m.id === setup.mapId) ?? maps[0];
   if (!map) return;
-  const link = localLink(map, setup.seats, { dev: import.meta.env.DEV });
+  const { settings, seats } = setup;
+  const rng = mathRng();
+
+  const startItems: Partial<Record<Character, ItemId[]>> = {};
+  if (settings.startingItems > 0) {
+    for (const character of CHARACTERS) {
+      if (seats[character] === 'ai') startItems[character] = randomItems(map, settings.startingItems, rng);
+    }
+    const humans = CHARACTERS.filter((c) => seats[c] === 'human');
+    for (const [i, character] of humans.entries()) {
+      const items = await new Promise<ItemId[] | null>((resolve) => {
+        overlay.replaceChildren(
+          itemSelectScreen({
+            character,
+            items: map.items,
+            count: settings.startingItems,
+            seconds: null,
+            hint:
+              humans.length > 1
+                ? `${character}'s turn to choose. The others look away: choices stay secret until the game starts.`
+                : undefined,
+            doneLabel: i === humans.length - 1 ? 'Start game' : 'Next player',
+            onDone: resolve,
+            onBack: () => resolve(null),
+          }),
+        );
+      });
+      if (!items) {
+        showSetup();
+        return;
+      }
+      startItems[character] = items;
+    }
+  }
+
+  overlay.replaceChildren();
+  const link = localLink(map, seats, { dev: import.meta.env.DEV, rng, settings, startItems });
   current = makeGame(link, (ranking) => {
-    overlay.replaceChildren(resultScreen(ranking, startGame, showSetup, showMenu));
+    overlay.replaceChildren(resultScreen(ranking, () => void startGame(), showSetup, showMenu));
   });
 }
 

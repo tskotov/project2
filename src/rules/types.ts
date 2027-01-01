@@ -81,6 +81,8 @@ export interface PlayerState {
   readonly position: number;
   /** Final place (1 = first), or null while still playing. */
   readonly place: number | null;
+  /** How many turns this player has started (the turn they are playing now included). Bonus items count these. */
+  readonly turns: number;
   /**
    * Under an Energy Shield: items used by other players cannot target this player. The shield is
    * raised when the item is used and drops when the turn comes back to this player.
@@ -100,8 +102,33 @@ export interface TurnState {
   readonly rolls: readonly number[] | null;
 }
 
+/**
+ * What is chosen when a game is created about the items players pick themselves (see `settings.ts`).
+ * Starting items are chosen before the game; bonus items are offered during the game, on some of a player's own turns.
+ */
+export interface GameSettings {
+  /** How many items each player chooses before the first turn (0 to `STASH_SIZE`). */
+  readonly startingItems: number;
+  /** How many items a player may choose at each bonus (0 to `STASH_SIZE`). 0 = no bonus items. */
+  readonly bonusItems: number;
+  /** A bonus comes every this many of the player's own turns (0 = no bonus items). */
+  readonly bonusEvery: number;
+  /** The player's own turn number of the first bonus (0 counts as 1: the very first turn). */
+  readonly firstBonusTurn: number;
+}
+
+/** A player is choosing a bonus item (or choosing not to): the turn waits until every pick is done. */
+export interface PendingPick {
+  readonly character: Character;
+  /** How many picks are still to do, this one included. */
+  readonly left: number;
+}
+
 export interface GameState {
   readonly map: MapDef;
+  readonly settings: GameSettings;
+  /** Set while the current player has a bonus item to choose: rolling and using items wait for it. */
+  readonly pending: PendingPick | null;
   /** Players in turn order. */
   readonly players: readonly PlayerState[];
   /** Index into `players` of the player whose turn it is. */
@@ -150,6 +177,10 @@ export type GameEvent =
       /** Players on the square whose Energy Shield stopped the shot: they are not pushed. */
       readonly blocked: readonly Character[];
     }
+  /** The player's turn began with a bonus: they may choose `left` items (each of them can be skipped). */
+  | { readonly type: 'bonus_offer'; readonly character: Character; readonly left: number }
+  /** The player chose not to take a bonus item. */
+  | { readonly type: 'item_skipped'; readonly character: Character }
   /** The turn came back to a player: their Energy Shield is gone. */
   | { readonly type: 'shield_down'; readonly character: Character }
   | {

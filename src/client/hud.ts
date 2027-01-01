@@ -165,6 +165,11 @@ export class Hud {
   }
 
   /** Shows who the game is waiting for (a computer player "is playing", a person at another screen is waited for). */
+  /** A bonus item is being chosen by somebody else. */
+  setChoosing(character: Character): void {
+    this.hint.textContent = `${character} is choosing an item…`;
+  }
+
   setWaiting(character: Character, person = false): void {
     this.hint.textContent = person ? `Waiting for ${character}…` : `${character} is playing…`;
   }

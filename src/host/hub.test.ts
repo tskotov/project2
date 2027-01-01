@@ -36,6 +36,14 @@ function makeHub(dev = false) {
   return { hub, clock };
 }
 
+/** No starting items and no bonus items: a game that starts at once and plays without item windows. */
+const NO_ITEMS = { startingItems: 0, bonusItems: 1, bonusEvery: 0, firstBonusTurn: 4 } as const;
+
+function startNow(host: Client): void {
+  host.send({ type: 'set_settings', settings: NO_ITEMS });
+  host.send({ type: 'start_game' });
+}
+
 class Client {
   conn = new FakeConnection();
   handle: ClientHandle;
@@ -271,7 +279,7 @@ describe('a game', () => {
     env.friend.send({ type: 'sit', character: 'Luna' });
     // Luna was the computer's, so the friend sits on a free seat instead.
     env.friend.send({ type: 'sit', character: 'Jake' });
-    env.host.send({ type: 'start_game' });
+    startNow(env.host);
     return env;
   }
 
@@ -313,7 +321,7 @@ describe('a game', () => {
     host.send({ type: 'create_room' });
     host.send({ type: 'action', action: { type: 'roll' } });
     expect(host.errors).toEqual(['not_allowed']);
-    host.send({ type: 'start_game' });
+    startNow(host);
     host.send({ type: 'action', action: { type: 'dev_give_item', item: 'double_roll' } });
     expect(host.errors.at(-1)).toBe('illegal_action');
   });
@@ -404,5 +412,161 @@ describe('a game', () => {
     clock.advance(100); // Jake, now played by the computer
     const rollers = host.conn.of('batch').map((b) => (b.events[0] as { character: Character }).character);
     expect(rollers).toEqual(['Lila', 'Luna', 'Jake']);
+  });
+});
+
+describe('item settings and choosing starting items', () => {
+  /** Ann (Lila) and Bob (May) are in a room with the computer on Luna; the game starts with the default settings. */
+  function choosing() {
+    const env = twoInARoom();
+    env.host.send({ type: 'start_game' });
+    return env;
+  }
+
+  const three = ['timos_cannon', 'double_roll', 'energy_shield'] as const;
+
+  it('lets only the host set them, in the lobby, and only within the limits', () => {
+    const { host, friend } = twoInARoom();
+    expect(host.room.settings).toEqual({ startingItems: 3, bonusItems: 1, bonusEvery: 3, firstBonusTurn: 4 });
+    host.send({ type: 'set_settings', settings: { startingItems: 2, bonusItems: 2, bonusEvery: 5, firstBonusTurn: 6 } });
+    expect(friend.room.settings).toEqual({ startingItems: 2, bonusItems: 2, bonusEvery: 5, firstBonusTurn: 6 });
+    friend.send({ type: 'set_settings', settings: NO_ITEMS });
+    expect(friend.errors.at(-1)).toBe('not_host');
+    host.handle.receive({ type: 'set_settings', settings: { startingItems: 9, bonusItems: 1, bonusEvery: 3, firstBonusTurn: 4 } });
+    host.handle.receive({ type: 'set_settings', settings: { startingItems: 3, bonusItems: 1, bonusEvery: 3 } });
+    expect(host.errors.slice(-2)).toEqual(['bad_message', 'bad_message']);
+    expect(host.room.settings.startingItems).toBe(2);
+  });
+
+  it('starts the game at once when nobody chooses starting items', () => {
+    const { host } = twoInARoom();
+    startNow(host);
+    expect(host.room.phase).toBe('playing');
+    const players = host.conn.last('game_start')?.state.players ?? [];
+    expect(players.length).toBeGreaterThanOrEqual(2);
+    for (const player of players) expect(player.items).toEqual([null, null, null]);
+  });
+
+  it('starts by letting everybody choose, in secret, with 10 seconds for each item', () => {
+    const { host, friend } = choosing();
+    expect(host.room.phase).toBe('picking');
+    expect(host.room.picking).toEqual({ count: 3, secondsLeft: 30, ready: [] });
+    expect(host.conn.of('game_start')).toHaveLength(0);
+    expect(friend.room.phase).toBe('picking');
+  });
+
+  it('waits for every person, keeps the choices hidden, and then starts with the chosen items', () => {
+    const { host, friend } = choosing();
+    host.send({ type: 'start_items', items: [...three], done: false });
+    host.send({ type: 'start_items', items: [...three], done: true });
+    expect(host.room.picking?.ready).toEqual([host.id]);
+    expect(host.room.phase).toBe('picking');
+    // Nothing about what was chosen is sent to anybody.
+    expect(JSON.stringify(friend.room)).not.toContain('timos_cannon');
+    expect(JSON.stringify(host.conn.received.filter((m) => m.type === 'room'))).not.toContain('timos_cannon');
+
+    friend.send({ type: 'start_items', items: ['lucky_eight', 'lucky_eight', 'lucky_eight'], done: true });
+    expect(host.room.phase).toBe('playing');
+    const start = host.conn.last('game_start');
+    const byName = Object.fromEntries((start?.state.players ?? []).map((p) => [p.character, p.items]));
+    expect(byName.Lila).toEqual([...three]);
+    expect(byName.May).toEqual(['lucky_eight', 'lucky_eight', 'lucky_eight']);
+    // The computer chose at random: a full stash of items from the map.
+    expect(byName.Luna?.every((item) => item !== null)).toBe(true);
+    expect(friend.conn.last('game_start')?.state).toEqual(start?.state);
+  });
+
+  it('can be changed until the choice is final', () => {
+    const { host, friend } = choosing();
+    host.send({ type: 'start_items', items: [...three], done: true });
+    host.send({ type: 'start_items', items: ['lucky_eight'], done: false });
+    expect(host.room.picking?.ready).toEqual([]);
+    host.send({ type: 'start_items', items: ['lucky_eight', 'lucky_eight', 'lucky_eight'], done: true });
+    friend.send({ type: 'start_items', items: [...three], done: true });
+    expect(host.conn.last('game_start')?.state.players[0]?.items).toEqual(['lucky_eight', 'lucky_eight', 'lucky_eight']);
+  });
+
+  it('chooses what is missing at random when the time is up, and keeps what was chosen', () => {
+    const { host, clock } = choosing();
+    host.send({ type: 'start_items', items: ['timos_cannon'], done: false });
+    clock.advance(29_000);
+    expect(host.room.phase).toBe('picking');
+    clock.advance(2000);
+    expect(host.room.phase).toBe('playing');
+    const players = host.conn.last('game_start')?.state.players ?? [];
+    expect(players[0]?.items[0]).toBe('timos_cannon');
+    for (const player of players) expect(player.items.every((item) => item !== null)).toBe(true);
+  });
+
+  it('gives 10 seconds for each item', () => {
+    const { host, clock } = twoInARoom();
+    host.send({ type: 'set_settings', settings: { ...NO_ITEMS, startingItems: 1 } });
+    host.send({ type: 'start_game' });
+    expect(host.room.picking).toMatchObject({ count: 1, secondsLeft: 10 });
+    clock.advance(9000);
+    expect(host.room.phase).toBe('picking');
+    clock.advance(1500);
+    expect(host.room.phase).toBe('playing');
+  });
+
+  it('refuses a wrong number of items, items outside the list, and choices from a watcher or outside the phase', () => {
+    const { hub, host } = choosing();
+    host.send({ type: 'start_items', items: ['lucky_eight'], done: true });
+    expect(host.errors.at(-1)).toBe('bad_message');
+    host.handle.receive({ type: 'start_items', items: ['laser'], done: false });
+    expect(host.errors.at(-1)).toBe('bad_message');
+    host.handle.receive({ type: 'start_items', items: ['lucky_eight', 'lucky_eight', 'lucky_eight', 'lucky_eight'], done: false });
+    expect(host.errors.at(-1)).toBe('bad_message');
+
+    const watcher = new Client(hub, TOKEN(3), 'Cy').hello();
+    watcher.send({ type: 'join_room', code: host.room.code });
+    watcher.send({ type: 'start_items', items: [...three], done: true });
+    expect(watcher.errors.at(-1)).toBe('not_allowed');
+
+    const lobby = twoInARoom();
+    lobby.host.send({ type: 'start_items', items: [...three], done: true });
+    expect(lobby.host.errors.at(-1)).toBe('not_allowed');
+  });
+
+  it('does not wait for somebody who left: their items are chosen at random', () => {
+    const { host, friend } = choosing();
+    host.send({ type: 'start_items', items: [...three], done: true });
+    friend.send({ type: 'leave_room' });
+    expect(host.room.phase).toBe('playing');
+    const players = host.conn.last('game_start')?.state.players ?? [];
+    expect(players[0]?.items).toEqual([...three]);
+    expect(players.find((p) => p.character === 'May')?.items.every((item) => item !== null)).toBe(true);
+  });
+
+  it('shows the same window again to a player who comes back while the items are chosen', () => {
+    const { host, friend } = choosing();
+    host.send({ type: 'start_items', items: [...three], done: true });
+    const back = friend.reconnect();
+    expect(back.room.phase).toBe('picking');
+    expect(back.room.picking?.ready).toEqual([host.id]);
+  });
+
+  it('is stopped by the host going back to the lobby', () => {
+    const { host, clock } = choosing();
+    host.send({ type: 'back_to_lobby' });
+    expect(host.room.phase).toBe('lobby');
+    expect(host.room.picking).toBeNull();
+    clock.advance(60_000);
+    expect(host.room.phase).toBe('lobby');
+    expect(host.conn.of('game_start')).toHaveLength(0);
+  });
+
+  it('offers the first bonus right away when the first bonus is on turn 1, and only its player can choose', () => {
+    const { host, friend } = twoInARoom();
+    host.send({ type: 'set_settings', settings: { startingItems: 0, bonusItems: 1, bonusEvery: 1, firstBonusTurn: 0 } });
+    host.send({ type: 'start_game' });
+    expect(host.conn.last('game_start')?.state.pending).toEqual({ character: 'Lila', left: 1 });
+    friend.send({ type: 'action', action: { type: 'choose_item', item: 'double_roll' } });
+    expect(friend.errors.at(-1)).toBe('illegal_action');
+    host.send({ type: 'action', action: { type: 'roll' } });
+    expect(host.errors.at(-1)).toBe('illegal_action');
+    host.send({ type: 'action', action: { type: 'choose_item', item: 'double_roll' } });
+    expect(host.conn.last('batch')?.state.pending).toBeNull();
+    expect(host.conn.last('batch')?.state.players[0]?.items[0]).toBe('double_roll');
   });
 });

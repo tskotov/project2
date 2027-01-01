@@ -3,6 +3,9 @@ import type { ServerMessage } from '../../protocol/index.js';
 import type { GameLink } from './link.js';
 import type { OnlineClient } from './online.js';
 
+/** The host gives a person this long for each bonus item (see `HostOptions.pickMs`). */
+const BONUS_SECONDS = 10;
+
 type GameStart = Extract<ServerMessage, { type: 'game_start' }>;
 
 /** A game on the server, as seen from this page. The server decides everything; this only passes messages. */
@@ -13,6 +16,7 @@ export function remoteLink(client: OnlineClient, start: GameStart, map: MapDef, 
     initialSeq: start.seq,
     controls: new Set<Character>(start.controls),
     dev,
+    bonusSeconds: BONUS_SECONDS,
     send(action: Action): void {
       client.send({ type: 'action', action });
     },

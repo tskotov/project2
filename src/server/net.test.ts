@@ -105,6 +105,8 @@ describe('the game server', () => {
     const code = (await ann.until('room')).room.code;
     bob.send({ type: 'join_room', code });
     await ann.until('room', (m) => m.room.members.length === 2);
+    // No item windows here: this test is about playing.
+    ann.send({ type: 'set_settings', settings: { startingItems: 0, bonusItems: 1, bonusEvery: 0, firstBonusTurn: 4 } });
     ann.send({ type: 'start_game' });
 
     const annStart = await ann.until('game_start');
@@ -174,6 +176,8 @@ describe('the game server', () => {
     const ann = await browser(server, 'ann-token-0123456789', 'Ann');
     ann.send({ type: 'create_room' });
     const code = (await ann.until('room')).room.code;
+    // No item windows here: this test is about playing.
+    ann.send({ type: 'set_settings', settings: { startingItems: 0, bonusItems: 1, bonusEvery: 0, firstBonusTurn: 4 } });
     ann.send({ type: 'start_game' });
     await ann.until('game_start');
     ann.send({ type: 'ack', seq: 0 });

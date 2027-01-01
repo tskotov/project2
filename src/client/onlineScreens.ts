@@ -4,6 +4,7 @@ import {
   MIN_PLAYERS,
   seatProblems,
   type Character,
+  type GameSettings,
   type MapDef,
   type PlayerSetup,
   type Seat,
@@ -11,6 +12,7 @@ import {
 import type { RoomInfo } from '../protocol/index.js';
 import { cssColor } from './characters.js';
 import { headImageUrl } from './figures.js';
+import { itemSettingsPanel } from './itemSettings.js';
 import { summarizeMap } from './squareInfo.js';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -124,6 +126,7 @@ export interface LobbyOptions {
   /** The address friends open to join this room. */
   readonly shareUrl: string;
   readonly setMap: (mapId: string) => void;
+  readonly setSettings: (settings: GameSettings) => void;
   readonly setSeat: (character: Character, seat: 'ai' | 'empty') => void;
   readonly sit: (character: Character) => void;
   readonly stand: () => void;
@@ -261,6 +264,8 @@ export function lobbyScreen(options: LobbyOptions): HTMLElement {
     el('h2', undefined, 'Map'),
     mapChoices,
     mapDetails,
+    el('h2', undefined, 'Items'),
+    itemSettingsPanel(room.settings, isHost, options.setSettings),
     start,
     button('Leave', 'back', options.leave),
   );

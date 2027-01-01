@@ -1,5 +1,6 @@
 import { arrive, endIfOver, expireShield, nextUnfinished, type Scene } from './effects.js';
 import type { Rng } from './rng.js';
+import { beginTurn } from './settings.js';
 import {
   STASH_SIZE,
   type Character,
@@ -48,13 +49,11 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
 export const CANNON_MIN_STEPS = 1;
 export const CANNON_MAX_STEPS = 3;
 
-/** Every player starts with these items (first slots). */
-export const STARTING_ITEMS: readonly ItemId[] = ['lucky_eight'];
-
 export const DEFAULT_DICE_SIDES = 6;
 
-export function startingStash(): Stash {
-  return Array.from({ length: STASH_SIZE }, (_, slot) => STARTING_ITEMS[slot] ?? null);
+/** A stash holding `items` in the first slots and nothing in the others. */
+export function stashOf(items: readonly ItemId[] = []): Stash {
+  return Array.from({ length: STASH_SIZE }, (_, slot) => items[slot] ?? null);
 }
 
 export function freshTurn(): TurnState {
@@ -183,7 +182,9 @@ function fireCannon(state: GameState, used: GameEvent, square: number, rng: Rng)
   }
   const current = nextUnfinished(scene.players, state.current);
   expireShield(scene, current);
-  return { state: { ...state, players: scene.players, current, turn: freshTurn() }, events: scene.events };
+  const next = scene.players[current];
+  const pending = next ? beginTurn(state.settings, next, scene.events) : null;
+  return { state: { ...state, players: scene.players, current, pending, turn: freshTurn() }, events: scene.events };
 }
 
 /**
