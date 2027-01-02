@@ -51,12 +51,26 @@ const FIRE_URL = svgUrl(
     '<path d="M12 10.5 C13.8 12.5 14.4 14 13.6 15.6 C13 16.8 11 16.8 10.4 15.6 C9.6 14 11 12.5 12 10.5 Z" fill="#ffd45a"/>',
 );
 
-/** A status shown next to a player's name that comes from the square they stand on. */
-export type SquareStatus = 'stuck' | 'campfire';
+const CHARM_URL = svgUrl(
+  '<circle cx="12" cy="12" r="11" fill="#fff3c2" stroke="#2a2233" stroke-width="1.6"/>' +
+    '<path d="M6.5 14.5 L17.5 14.5 L16.4 20 L7.6 20 Z" fill="#c78443" stroke="#2a2233" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<path d="M12 14.6 C7.6 13 16 11 12 8.4 C10 7 12 5 13 4.4" fill="none" stroke="#2a2233" stroke-width="4.2" stroke-linecap="round"/>' +
+    '<path d="M12 14.6 C7.6 13 16 11 12 8.4 C10 7 12 5 13 4.4" fill="none" stroke="#3ca35a" stroke-width="2.4" stroke-linecap="round"/>',
+);
+const MUD_URL = svgUrl(
+  '<circle cx="12" cy="12" r="11" fill="#f1e0c8" stroke="#2a2233" stroke-width="1.6"/>' +
+    '<path d="M4.4 15.4 C3.6 12.4 7 11.2 9.4 12 C11 10.4 15 10.8 16 12.8 C19.2 12.6 20 15.8 18.2 17.4 C16.2 19.2 11.6 19.2 8.8 18.6 C6.2 18.4 4.8 17 4.4 15.4 Z" fill="#7a4f2b" stroke="#2a2233" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<circle cx="13.6" cy="15.6" r="1.4" fill="#b98449"/>',
+);
 
-const STATUS_INFO: Readonly<Record<SquareStatus, { readonly url: string; readonly title: string }>> = {
+/** A status shown next to a player's name (some come from the square they stand on, some from items). */
+export type Status = 'stuck' | 'campfire' | 'charmed' | 'muddy';
+
+const STATUS_INFO: Readonly<Record<Status, { readonly url: string; readonly title: string }>> = {
   stuck: { url: SAND_URL, title: 'Stuck in quicksand: needs a roll of 4 or more to get out' },
   campfire: { url: FIRE_URL, title: "At the campfire: other players' items cannot target this player" },
+  charmed: { url: CHARM_URL, title: 'Snake Charm: the next snake this player lands on does nothing' },
+  muddy: { url: MUD_URL, title: 'Muddy: rolls a D3 on their next turn' },
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -90,7 +104,7 @@ export class Hud {
   update(
     players: readonly PlayerState[],
     current: PlayerState | null,
-    squareStatus: (player: PlayerState) => SquareStatus | null = () => null,
+    statusesOf: (player: PlayerState) => readonly Status[] = () => [],
   ): void {
     hideItemTooltip();
     this.playerList.replaceChildren();
@@ -117,8 +131,7 @@ export class Hud {
 
       const statuses = el('span', 'statuses');
       if (player.shielded) statuses.append(this.shieldBadge());
-      const onSquare = player.place === null ? squareStatus(player) : null;
-      if (onSquare) statuses.append(this.statusBadge(onSquare));
+      if (player.place === null) for (const status of statusesOf(player)) statuses.append(this.statusBadge(status));
 
       row.append(portrait, el('span', 'name', player.character), statuses, this.itemIcons(player));
       if (player.place !== null) row.append(el('span', 'place', `#${player.place}`));
@@ -139,8 +152,8 @@ export class Hud {
     return badge;
   }
 
-  /** A small picture next to the name of a player who is stuck in Quicksand or rests at a Campfire. */
-  private statusBadge(status: SquareStatus): HTMLElement {
+  /** A small picture next to the name of a player: stuck in Quicksand, at a Campfire, charmed or muddy. */
+  private statusBadge(status: Status): HTMLElement {
     const info = STATUS_INFO[status];
     const badge = el('span', `shield-badge status-${status}`);
     badge.title = info.title;
@@ -150,6 +163,56 @@ export class Hud {
     img.draggable = false;
     badge.append(img);
     return badge;
+  }
+
+  /**
+   * Lets the player choose one of `eligible` by clicking their row in the list (for an item that targets a player).
+   * Those rows are highlighted and the others dimmed. On a touch screen the first tap selects a row and a second tap
+   * on the same row confirms. `onPick` is called once; the returned function ends the choice (and is called when
+   * `signal` aborts).
+   */
+  startPlayerPick(eligible: readonly Character[], touch: boolean, onPick: (character: Character) => void, signal: AbortSignal): void {
+    let selected: Character | null = null;
+    const cleanups: (() => void)[] = [];
+    const end = (): void => {
+      for (const undo of cleanups.splice(0)) undo();
+      this.playerList.classList.remove('picking-player');
+    };
+    this.playerList.classList.add('picking-player');
+    for (const [character, row] of this.rows) {
+      if (!eligible.includes(character)) {
+        row.classList.add('not-targetable');
+        cleanups.push(() => row.classList.remove('not-targetable'));
+        continue;
+      }
+      row.classList.add('targetable');
+      row.tabIndex = 0;
+      const choose = (): void => {
+        if (touch && selected !== character) {
+          for (const other of this.rows.values()) other.classList.remove('selected');
+          selected = character;
+          row.classList.add('selected');
+          return;
+        }
+        end();
+        onPick(character);
+      };
+      const onKey = (event: KeyboardEvent): void => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose();
+        }
+      };
+      row.addEventListener('click', choose);
+      row.addEventListener('keydown', onKey);
+      cleanups.push(() => {
+        row.classList.remove('targetable', 'selected');
+        row.removeAttribute('tabindex');
+        row.removeEventListener('click', choose);
+        row.removeEventListener('keydown', onKey);
+      });
+    }
+    signal.addEventListener('abort', end, { once: true });
   }
 
   /** The small icons of a player's items (3 slots, empty ones are outlines), shown in the player list. */

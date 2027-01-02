@@ -80,6 +80,10 @@ Special items are obtained on the **Good or Bad** square, and by **choosing** th
 | **Timo's Cannon** | Use it before rolling and **pick a square with at least one player on it** (your own square too; the start cannot be picked). A number from **1 to 3** is chosen at random, and **every player on that square** (you too, if you are there) is **pushed back** by that number, but never below the start. Each pushed player **lands like after a normal move**: a snake, ladder or special square under them takes effect (the 10-effect chain limit applies to each one). A player pushed onto a ladder that reaches the last square finishes. A player standing on a **Campfire** cannot be hit either (see *Special squares*): a Campfire square cannot be picked. A cannonball hits the square with a bang (flash, shock ring, flying debris, smoke, a little shake of the view). You can cancel the choice (Esc or the Cancel button) and the item is not used up. *Named after Timo, the son of the game's author.* |
 | **Energy Shield** | Use it before rolling. You are wrapped in a **bubble of energy**: **until your next turn, items used by other players cannot target you.** For example, with Timo's Cannon a shot at your square hits the other players there but not you, and a square where everybody is shielded cannot be picked at all. It only stops **other players' items**: your own rolls and moves, and the squares you stop on (a Mice Square, a snake, ...), still work on you as usual. The shield drops when the turn comes back to you. It is your one item for the turn like any other, and then you roll as usual. Shown as a glowing bubble around the figure (it pops up, flares when it stops a shot, and fades away), and as a small shield next to your name in the player list. |
 | **Double Roll** | Use it before rolling. When you roll, the dice are rolled **twice**; you see **both rolls** and **choose the one to keep** (click the die you want, or press **1** or **2**); the other roll is thrown away. Your token then moves by the roll you kept, and the squares you stop on work as usual. It is your one item for the turn like any other. The computer does not use items; if it ever had one, it would keep the higher roll. |
+| **Tiny Three** | Use it before rolling. **This turn's die has only 3 sides** (1 to 3) instead of 6: slow, but **safe** when a snake, a Min Square or a Womp Womp is close. A Reroll square rolls the same D3. Only one item per turn, so it cannot be combined with a Double Roll. **It cannot be used while you are stuck in Quicksand** (a D3 never gives the 4 you need). The die in the side panel shows the number with "D3" in the corner. |
+| **Snake Charm** | Use it before rolling. **The next snake you land on does nothing**: you stay on its head and the charm is used up. It works **however you land** on a snake (a roll, a ladder, a Reroll, a Min Square push, a cannon shot) and **lasts until it is used** (it does not run out). It does not stop a Womp Womp, a Min Square, the Mice or Quicksand, and a ladder still carries you up. **It cannot be used while you are already charmed, or on a map without snakes** (the Spiral does not offer it). A small flute badge next to the name shows the charm; when it saves you, sparks fly and the figure hops. The snake's head square is where you stay: your next turn is a normal one. |
+| **Mud Puddle** | Use it before rolling and **pick another player**: **their next roll is a D3**. The player gets a small mud badge, and at the start of **their next turn** the die is a D3 (the mud is then gone; the log says "Jake is stuck in the mud: a D3 this turn."). **Who can be picked:** players who are still playing and are **not protected** (an Energy Shield, or standing at a Campfire) and **not already muddy**; a player on the start can be picked. It cannot be used when nobody can be picked. The victim can **shrug it off by spending a Lucky Eight or Tiny Three** (the die they choose last wins); a Double Roll rolls two D3s; a Reroll square rolls a D3. A **stuck** player stays stuck that turn (a D3 never gives a 4): a combo, not a bug. An Energy Shield raised *before* the puddle prevents it; once a player is muddy a shield does not remove it. A glob of mud flies to the target and splats. |
+| **Sticky Fingers** | Use it before rolling and **pick another player who holds an item**: **one of their items, picked at random, goes into your stash** (it is taken for good). The slot the Sticky Fingers was in has just been freed, so there is **always room**. You can use the stolen item from your **next turn** (one item per turn). **Who can be picked:** players who are still playing, **hold at least one item** and are **not protected** (an Energy Shield, or a Campfire); it cannot be used when nobody can be picked. The item pops out of the victim and flies to you. |
 | **The Trap** | The player marks a square (only the owner can see the trap) and chooses the trap type: *explode and fly to the start*, *skip one turn*, or *get pushed 10 squares back*. When the trap triggers, the owner gets the item back and can use it again. The player who placed a trap cannot trigger it. |
 | **Send to Start** | Send a player of your choice to the start position. |
 | **Swap** | Swap your position with any player. |
@@ -119,7 +123,9 @@ Special items are obtained on the **Good or Bad** square, and by **choosing** th
 - The items of the player whose turn it is are shown at the top of the screen, in the middle, as 3 flat squares (a bit bigger than a board square). A human player clicks an item to use it.
 - **The player list** (side panel) has **one line per player**, in turn order: the **head** of the character in a ring of their color, the **name**, their **buffs and debuffs** as small icons right after the name (the Energy Shield for now, with a tooltip), and their **three items** as small icons on the right. A player the **computer** plays has a small **robot badge** on the corner of the head; human players have no badge (hovering a row says "human player" or "computer player"). The player whose turn it is is highlighted. A player who has **finished** also shows their place ("#1"). The list does not show where a player stands: that is on the board. It does not say "Human", "AI" or "You" either.
 - Hovering the mouse over an item (big or small) shows a pop-up with its name and description.
-- Items that need a target (Timo's Cannon) cannot be used when there is nothing to pick, for example while every player is still on the start.
+- Items that need a target (Timo's Cannon, Mud Puddle, Sticky Fingers) cannot be used when there is nothing to pick, for example while every player is still on the start (the cannon), or nobody can be targeted (the other two).
+- **Picking a player** (Mud Puddle, Sticky Fingers): the players who can be picked are **highlighted in the player list** (the others are dimmed); click one's row, or click their figure on the board when they are alone on their square. **Esc** or the **Cancel** button cancels (the item is not used up). On a **touch screen** tap a row (or figure) and **tap again to confirm**. `itemTargets` in the rules lists who can be picked, and the action carries a `target`.
+- **Statuses in the player list:** next to a player's name small badges show an **Energy Shield**, being **stuck in Quicksand**, resting at a **Campfire**, a **Snake Charm** and **mud** (`statuses` in `hud.ts`).
 - When a human picks up an item with a full stash, a window lets them drop the new item or click one of the held items to replace it.
 ### 6. Winning and rewards
 
@@ -234,7 +240,7 @@ Not needed for the MVP. To be revisited after it.
 - **Several humans:** with **Start Game** they play **on the same screen, taking turns** ("hot-seat"). Each human clicks the dice on their own turn. To play on different computers use **Play Online** (see *Online play*).
 - **Turn order:** follows the fixed character order (Lila → Luna → May → Jake → Alex → Zoro), whoever is Human or AI.
 - **Movement:** D6 dice roll, then the character moves that many squares. AI players roll automatically on their turn (with a short pause so the player can follow).
-- **Items:** the 3-slot item stash with the rules above, four items, **Lucky Eight**, **Timo's Cannon**, **Energy Shield** and **Double Roll** (see *Special items*), chosen by the players before the game and as bonus items during it (see *Choosing items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
+- **Items:** the 3-slot item stash with the rules above, eight items, **Lucky Eight**, **Timo's Cannon**, **Energy Shield**, **Double Roll**, **Tiny Three**, **Snake Charm**, **Mud Puddle** and **Sticky Fingers** (see *Special items*), chosen by the players before the game and as bonus items during it (see *Choosing items*). There is no way to find items on the board yet, so the browser dev server has a shortcut: press **I** and a window lists the items available on the map. Click one to add it to the stash of the player whose turn it is (**Esc** or Close leaves without adding). This also lets you try the full-stash window. The items available on a map are listed in the map file (`items:`).
 - **Special squares:** Min Square, 13 Womp Womp, the Mice Square, the Reroll square, the Gift Box, Quicksand and the Campfire only (behavior as described in Requirements). The 13 Womp Womp is always square 13. Without Little Story in the MVP, the square after a Min Square is a normal square.
 - **Snakes and ladders:** as defined in the map file.
 - **Square descriptions:** shown in the top left corner when the mouse is over a square (see Requirements).
@@ -248,7 +254,7 @@ Not needed for the MVP. To be revisited after it.
 
 ### Out of scope
 - Accounts, ladder and ranking (online play with friends exists, see *Online play*)
-- All other special squares and all other special items (only Lucky Eight, Timo's Cannon, Energy Shield and Double Roll exist). Items are found by choosing them (before the game, as bonus items and at a Gift Box); the Good or Bad square is not built.
+- All other special squares and all other special items (the eight items above exist). Items are found by choosing them (before the game, as bonus items and at a Gift Box); the Good or Bad square is not built.
 - Other maps, themes, languages, and the story collection
 - Rewards (coins, gems, wins)
 - Sound and music
@@ -319,11 +325,16 @@ special:
 
 # The items that can be found on this map (the dev "I" button offers these).
 # Leave the list out to allow every item.
+# (Map 42 and Classic 100 list all eight; the Spiral has no snakes, so it leaves out the Snake Charm.)
 items:
   - lucky_eight
   - timos_cannon
   - energy_shield
   - double_roll
+  - tiny_three
+  - snake_charm
+  - mud_puddle
+  - sticky_fingers
 ```
 
 **Layouts** (`layout.type`):
@@ -334,7 +345,7 @@ In both layouts the start is just before square 1, outside the grid.
 
 **Walls (spiral only):** so that the path really looks like a spiral, the board draws low dark **walls** with a lighter top (they stand only a little above the squares, and go down to the bottom of the tiles so the sides of the squares along a wall are hidden). A wall stands on every edge between two neighbouring squares that are *not* next to each other along the path (so the path never crosses a wall), and there is a wall all around the board. The start is a **gate**: the wall is open where the start meets square 1. The walls are worked out from the layout (`wallsOf`), so any future spiral map gets them automatically. Walls are only decoration: they change no rule, and a zigzag map has none.
 
-**Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`, `energy_shield`, `double_roll`. What an item *does* is defined in the game rules, not in the map file.
+**Item IDs** (used in `items`): `lucky_eight`, `timos_cannon`, `energy_shield`, `double_roll`, `tiny_three`, `snake_charm`, `mud_puddle`, `sticky_fingers`. What an item *does* is defined in the game rules, not in the map file.
 
 **Special square type IDs** (used in the `type` field): `min`, `womp_womp`, `little_story`, `helper`, `good_or_bad`, `the_x`, `reroll`, `tell_a_joke`, `miss_a_turn`, `swap_with_loser`, `mice`, `gift_box`, `quicksand`, `campfire`. What each square *does* (for example Min Square's 1–3 range) is defined in the game rules, not in the map file.
 

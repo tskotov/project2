@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame, playTurn } from './game.js';
 import { cellOf } from './layout.js';
 import { parseMap } from './map.js';
+import { ITEM_IDS } from './types.js';
 import { seededRng } from './rng.js';
 import { squareKind } from './squares.js';
 
@@ -43,7 +44,8 @@ describe('Spiral map', () => {
   });
 
   it('lists the items of the map', () => {
-    expect(spiral.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
+    // Every item except the Snake Charm: the Spiral has no snakes.
+    expect(spiral.items).toEqual(ITEM_IDS.filter((item) => item !== 'snake_charm'));
   });
 
   it('can be played to the end: random games always finish with a full ranking', () => {

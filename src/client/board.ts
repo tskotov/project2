@@ -40,6 +40,8 @@ function tokenScale(count: number): number {
 
 /** How far a figure stuck in Quicksand sinks into the square. */
 const SINK_DEPTH = 0.16;
+const MUD_COLORS = [0x7a4f2b, 0x9a6a3a, 0x5c3a1c];
+const CHARM_COLORS = [0x3ca35a, 0xffe27a, 0xffffff];
 const SAND_COLORS = [0xd9b56a, 0xc79a4a, 0xa9792f, 0xf3e2b0];
 const CONFETTI_COLORS = [0xff5a7a, 0xffd85a, 0x6fe0a0, 0x7fdcff, 0xb39ae0];
 
@@ -415,6 +417,76 @@ export class Board {
     void debris(this.fx, token.position, 700, { colors: SAND_COLORS, count: 14, power: 0.6, size: 0.5 });
     this.ripple(token.position, 0x8a5a22);
     await tween(350, () => undefined);
+  }
+
+  /** A Mud Puddle: a glob of mud flies from the thrower to the target and splats on it. */
+  async mudThrow(thrower: Character, target: Character): Promise<void> {
+    const from = this.tokens.get(thrower);
+    const to = this.tokens.get(target);
+    if (!from || !to) return;
+    const glob = this.fx.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), new THREE.MeshLambertMaterial({ color: MUD_COLORS[0] })));
+    const start = from.position.clone().setY(from.position.y + 0.9);
+    const end = to.position.clone().setY(to.position.y + 0.7);
+    await tween(560, (t) => {
+      glob.position.copy(arcPoint(start, end, t, 1.1));
+      glob.rotation.set(t * 9, t * 6, 0);
+    });
+    this.fx.remove(glob);
+    // The splat: flying mud, a brown ring on the ground, a little shake of the figure.
+    void debris(this.fx, end, 700, { colors: MUD_COLORS, count: 16, power: 0.6, size: 0.55 });
+    this.ripple(to.position, MUD_COLORS[1]);
+    const base = to.position.clone();
+    await tween(320, (t) => {
+      to.position.x = base.x + Math.sin(t * Math.PI * 6) * 0.05 * (1 - t);
+      if (t === 1) to.position.copy(base);
+    });
+  }
+
+  /** The Snake Charm is played: green and golden sparks, like a tune, rise from the figure. */
+  charmPlayed(character: Character): void {
+    const token = this.tokens.get(character);
+    if (!token) return;
+    void debris(this.fx, token.position.clone().setY(token.position.y + 0.6), 800, { colors: CHARM_COLORS, count: 12, power: 0.45, size: 0.45 });
+    this.ripple(token.position, CHARM_COLORS[0]);
+  }
+
+  /** The Snake Charm calms a snake: the square dips, sparks fly, and the figure does a happy hop. */
+  async snakeCharmed(character: Character, square: number): Promise<void> {
+    this.squares.get(square)?.press(1);
+    const token = this.tokens.get(character);
+    const at = worldOf(this.map, square);
+    void debris(this.fx, at, 800, { colors: CHARM_COLORS, count: 16, power: 0.6, size: 0.5 });
+    if (!token) return;
+    const base = token.position.clone();
+    await tween(500, (t) => {
+      token.position.y = base.y + Math.max(0, Math.sin(t * Math.PI * 2)) * 0.22;
+      if (t === 1) token.position.y = base.y;
+    });
+  }
+
+  /** Sticky Fingers: the item pops out of the victim and flies to the thief. */
+  async stealItem(thief: Character, victim: Character, item: ItemId, onGrab?: () => void): Promise<void> {
+    const from = this.tokens.get(victim);
+    const to = this.tokens.get(thief);
+    if (!from || !to) return;
+    const texture = await loadTexture(itemImageUrl(item, 'large'));
+    const sprite = this.fx.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false })));
+    sprite.renderOrder = 6;
+    const start = from.position.clone().setY(from.position.y + 0.9);
+    const end = to.position.clone().setY(to.position.y + 0.9);
+    sprite.position.copy(start);
+    sprite.scale.setScalar(0.1);
+    onGrab?.();
+    void debris(this.fx, start, 600, { colors: [0xff7ab8, 0xffffff, 0xffe27a], count: 10, power: 0.45, size: 0.4 });
+    await tween(260, (t) => sprite.scale.setScalar(0.1 + 0.5 * t));
+    await tween(650, (t) => {
+      sprite.position.copy(arcPoint(start, end, t, 0.9));
+      sprite.scale.setScalar(0.6 - 0.25 * t);
+    });
+    this.fx.remove(sprite);
+    sprite.material.dispose();
+    texture.dispose();
+    void debris(this.fx, end, 500, { colors: [0xff7ab8, 0xffffff], count: 8, power: 0.35, size: 0.35 });
   }
 
   /** A few bubbles of sand rise from a figure in Quicksand and pop. */

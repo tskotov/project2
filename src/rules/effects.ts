@@ -8,9 +8,19 @@ import {
   type PendingPick,
   type PlayerState,
   type SpecialType,
+  type TurnState,
+  MUD_DICE_SIDES,
 } from './types.js';
 import type { Rng } from './rng.js';
 import { beginTurn } from './settings.js';
+
+/** The normal die. */
+export const DEFAULT_DICE_SIDES = 6;
+
+/** The start of a turn: no item used yet, a die of `diceSides` sides (6, or 3 for a muddy player). */
+export function freshTurn(diceSides = DEFAULT_DICE_SIDES): TurnState {
+  return { itemUsed: false, diceSides, doubleRoll: false, rolls: null };
+}
 
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -69,7 +79,15 @@ function resolveEffect(
   rng: Rng,
 ): { to: number; reason: MoveReason } | null {
   if (effect.kind === 'ladder') return { to: effect.to, reason: 'ladder' };
-  if (effect.kind === 'snake') return { to: effect.to, reason: 'snake' };
+  if (effect.kind === 'snake') {
+    if (player.charmed) {
+      // A Snake Charm: the snake does nothing (the player stays on its head) and the charm is used up.
+      player.charmed = false;
+      scene.events.push({ type: 'snake_charmed', character: player.character, square: player.position });
+      return null;
+    }
+    return { to: effect.to, reason: 'snake' };
+  }
   switch (effect.type) {
     case 'min':
       return { to: Math.max(0, player.position - rng.int(1, 3)), reason: 'min' };
@@ -173,17 +191,24 @@ export function expireShield(scene: Scene, index: number): void {
 
 /**
  * The turn passes from the player at `from`: the next player who has not finished gets it, their Energy Shield
- * (if any) is gone, and their turn may start with a bonus. Changes the players of `scene` (and adds events to it).
+ * (if any) is gone, a Mud Puddle makes their die a D3, and their turn may start with a bonus. Changes the players of `scene` (and adds events to it).
  */
 export function startNextTurn(
   settings: GameSettings,
   scene: Scene,
   from: number,
-): { current: number; pending: PendingPick | null } {
+): { current: number; pending: PendingPick | null; turn: TurnState } {
   const current = nextUnfinished(scene.players, from);
   expireShield(scene, current);
   const next = scene.players[current];
-  return { current, pending: next ? beginTurn(settings, next, scene.events) : null };
+  // A muddy player rolls a D3 this turn, and the mud is gone.
+  let turn = freshTurn();
+  if (next?.muddy) {
+    next.muddy = false;
+    scene.events.push({ type: 'mud_roll', character: next.character });
+    turn = freshTurn(MUD_DICE_SIDES);
+  }
+  return { current, pending: next ? beginTurn(settings, next, scene.events) : null, turn };
 }
 
 /** Index of the next player (after `from`, in turn order) who has not finished. */

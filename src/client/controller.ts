@@ -9,6 +9,7 @@ import {
   currentPlayer,
   fromSnapshot,
   isStuck,
+  itemTargets,
   nextFreeSlot,
   squareKind,
   type Action,
@@ -23,7 +24,7 @@ import {
 import type { Batch } from '../protocol/index.js';
 import type { GameLink } from './net/link.js';
 import { Board } from './board.js';
-import { Hud, type SquareStatus } from './hud.js';
+import { Hud, type Status } from './hud.js';
 import { ITEM_INFO } from './itemArt.js';
 import { actionForKey, getHotkeys, itemSlotOf, keyLabel } from './hotkeys.js';
 import { ItemBar } from './itemBar.js';
@@ -73,6 +74,14 @@ function describe(event: GameEvent, soleHuman: Character | null): string | null 
       return `Gift Box! ${who(event.character)} opens it and may choose an item.`;
     case 'item_skipped':
       return `${who(event.character)} takes no item.`;
+    case 'snake_charmed':
+      return `${who(event.character)} is saved by the ${ITEM_INFO.snake_charm.name}: the snake on ${event.square} does nothing!`;
+    case 'mud_thrown':
+      return `${who(event.character)} throws a ${ITEM_INFO.mud_puddle.name} at ${who(event.target)}! Their next roll is a D3.`;
+    case 'mud_roll':
+      return `${who(event.character)} is stuck in the mud: a D3 this turn.`;
+    case 'item_stolen':
+      return `${who(event.character)} steals ${ITEM_INFO[event.item].name} from ${who(event.victim)}!`;
     case 'quicksand_sunk':
       return `Quicksand! ${who(event.character)} sinks and is stuck (roll ${QUICKSAND_ESCAPE} or more to get out).`;
     case 'quicksand_stuck':
@@ -446,8 +455,73 @@ export class GameController {
       }
       square = picked;
     }
+    let target: Character | undefined;
+    if (ITEMS[item].targeting === 'player') {
+      const picked = await this.pickPlayer(itemTargets(this.state, item));
+      if (picked === null) {
+        this.idle(); // cancelled: back to the start of the turn
+        return;
+      }
+      target = picked;
+    }
     if (this.stopped) return;
-    this.send({ type: 'use_item', slot, square });
+    this.send({ type: 'use_item', slot, square, target });
+  }
+
+  /**
+   * The player picks one of `eligible`: by clicking their row in the player list, or (when they are alone on their
+   * square) their figure on the board. On a touch screen a second tap confirms. Resolves with the player, or null
+   * when cancelled (Esc or the Cancel button).
+   */
+  private async pickPlayer(eligible: readonly Character[]): Promise<Character | null> {
+    const abort = new AbortController();
+    this.pickAbort = abort;
+    this.cancelInput = () => abort.abort();
+    this.setBusy(true);
+    this.hud.clearHint();
+
+    const touch = isTouchScreen();
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => abort.abort());
+    this.targetBanner.className = 'target-banner';
+    this.targetBanner.replaceChildren(
+      touch ? 'Tap a player in the list (or their figure), then tap again to confirm' : 'Pick a player in the list, or click their figure (Esc cancels)',
+      cancel,
+    );
+    this.boardContainer.append(this.targetBanner);
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') abort.abort();
+    };
+    window.addEventListener('keydown', onKey);
+
+    // A figure can be clicked when it is the only eligible player on its square.
+    const bySquare = new Map<number, Character[]>();
+    for (const player of this.state.players) {
+      if (!eligible.includes(player.character)) continue;
+      bySquare.set(player.position, [...(bySquare.get(player.position) ?? []), player.character]);
+    }
+    const clickable = [...bySquare].filter(([, list]) => list.length === 1).map(([square]) => square);
+
+    const picked = await new Promise<Character | null>((resolve) => {
+      let done = false;
+      const finish = (character: Character | null): void => {
+        if (done) return;
+        done = true;
+        abort.abort();
+        resolve(character);
+      };
+      this.hud.startPlayerPick(eligible, touch, finish, abort.signal);
+      void this.board.pickSquare(clickable, abort.signal).then((square) => finish(square === null ? null : (bySquare.get(square)?.[0] ?? null)));
+    });
+
+    window.removeEventListener('keydown', onKey);
+    this.targetBanner.remove();
+    this.pickAbort = null;
+    this.cancelInput = null;
+    this.setBusy(false);
+    return picked;
   }
 
   /** The player clicks one of `squares` on the board. Resolves with the square, or null when cancelled. */
@@ -526,9 +600,13 @@ export class GameController {
   /** Redraws the player list: who is stuck in Quicksand, or rests at a Campfire, is marked. */
   private updateHud(players: readonly PlayerState[], current: PlayerState | null): void {
     const { map } = this.state;
-    this.hud.update(players, current, (player): SquareStatus | null => {
-      if (isStuck(map, player)) return 'stuck';
-      return squareKind(map, player.position) === 'campfire' ? 'campfire' : null;
+    this.hud.update(players, current, (player): Status[] => {
+      const statuses: Status[] = [];
+      if (isStuck(map, player)) statuses.push('stuck');
+      if (squareKind(map, player.position) === 'campfire') statuses.push('campfire');
+      if (player.charmed) statuses.push('charmed');
+      if (player.muddy) statuses.push('muddy');
+      return statuses;
     });
   }
 
@@ -560,10 +638,24 @@ export class GameController {
     this.itemBar.show(current, new Set());
   }
 
+  /** Sticky Fingers: show the stashes after the steal right away (the item leaves one player and arrives at the other). */
+  private showStolenItem(event: Extract<GameEvent, { type: 'item_stolen' }>): void {
+    const base = this.shown ?? this.state.players;
+    const players = base.map((p) => {
+      if (p.character === event.victim) return { ...p, items: p.items.map((item, i) => (i === event.fromSlot ? null : item)) };
+      if (p.character === event.character) return { ...p, items: p.items.map((item, i) => (i === event.slot ? event.item : item)) };
+      return p;
+    });
+    this.shown = players;
+    const current = this.state.over ? null : (players[this.state.current] ?? null);
+    this.updateHud(players, current);
+    this.itemBar.show(current, new Set());
+  }
+
   private logEvent(event: GameEvent): void {
     const message = describe(event, this.soleHuman);
     if (!message) return;
-    const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_') || event.type.startsWith('quicksand_') || event.type === 'gift_offer';
+    const highlight = event.type === 'finish' || event.type === 'chain_limit' || event.type === 'reroll' || event.type.startsWith('item_') || event.type.startsWith('mouse_') || event.type.startsWith('shield_') || event.type.startsWith('quicksand_') || event.type.startsWith('mud_') || event.type === 'snake_charmed' || event.type === 'gift_offer';
     this.hud.log(message, highlight);
   }
 
@@ -576,6 +668,7 @@ export class GameController {
       else this.hud.setDie(event.value, event.sides);
     }
     if (event.type === 'mouse_stole') this.showStolen(event.character, event.slot);
+    if (event.type === 'item_stolen') this.showStolenItem(event);
   }
 
   private async play(event: GameEvent): Promise<void> {
@@ -600,6 +693,12 @@ export class GameController {
     }
     if (event.type === 'item_used' && event.item === 'energy_shield') {
       await this.board.shieldUp(event.character);
+    }
+    if (event.type === 'item_used' && event.item === 'snake_charm') this.board.charmPlayed(event.character);
+    if (event.type === 'mud_thrown') await this.board.mudThrow(event.character, event.target);
+    if (event.type === 'snake_charmed') await this.board.snakeCharmed(event.character, event.square);
+    if (event.type === 'item_stolen') {
+      await this.board.stealItem(event.character, event.victim, event.item, () => this.showStolenItem(event));
     }
     if (event.type === 'reroll') {
       this.board.rerollAt(event.square);

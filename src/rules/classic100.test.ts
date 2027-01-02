@@ -5,7 +5,7 @@ import { parseMap } from './map.js';
 import { seededRng } from './rng.js';
 import { applyAction, autoAction } from './session.js';
 import { squareKind } from './squares.js';
-import type { Character, GameState } from './types.js';
+import { ITEM_IDS, type Character, type GameState } from './types.js';
 
 const map = parseMap(readFileSync(new URL('../../maps/classic-100.yaml', import.meta.url), 'utf8'));
 
@@ -53,8 +53,8 @@ describe('Classic 100: the map file', () => {
     expect(map.special).toHaveLength(17);
   });
 
-  it('offers all four items', () => {
-    expect(map.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
+  it('offers all eight items (the Snake Charm is useful here: the map has snakes)', () => {
+    expect(map.items).toEqual([...ITEM_IDS]);
   });
 
   it('ends with a ladder to the finish, and the last snake drops a player just before it', () => {

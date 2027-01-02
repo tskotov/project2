@@ -66,7 +66,7 @@ export function createGame(map: MapDef, setups: readonly PlayerSetup[], options:
       const chosen = options.startItems?.[s.character] ?? [];
       const problems = startItemProblems(map, chosen);
       if (problems.length > 0) throw new Error(`${s.character}: ${problems.join(' ')}`);
-      return { character: s.character, kind: s.kind, items: stashOf(chosen), position: 0, place: null, turns: 0, shielded: false } as PlayerState;
+      return { character: s.character, kind: s.kind, items: stashOf(chosen), position: 0, place: null, turns: 0, shielded: false, charmed: false, muddy: false } as PlayerState;
     })
     .map((p) => ({ ...p }));
 
@@ -161,6 +161,7 @@ export function playTurn(state: GameState, rng: Rng, keep?: number): TurnResult 
   // The turn comes to the next player: their Energy Shield, if any, is gone, and their turn may start with a bonus.
   let current = state.current;
   let pending: PendingPick | null = null;
-  if (!over) ({ current, pending } = startNextTurn(state.settings, scene, state.current));
-  return { state: { map, settings: state.settings, pending, players: scene.players, current, over, turn: freshTurn() }, events: scene.events };
+  let turn = freshTurn();
+  if (!over) ({ current, pending, turn } = startNextTurn(state.settings, scene, state.current));
+  return { state: { map, settings: state.settings, pending, players: scene.players, current, over, turn }, events: scene.events };
 }

@@ -1,9 +1,9 @@
 import { startNextTurn, type Scene } from './effects.js';
-import { cannonTargets, canUseItem, freshTurn, giveItem, ITEMS, useItem, DEFAULT_DICE_SIDES } from './items.js';
+import { cannonTargets, canUseItem, giveItem, itemTargets, ITEMS, useItem, DEFAULT_DICE_SIDES } from './items.js';
 import { playTurn, rollTwice, type TurnResult } from './game.js';
 import type { Rng } from './rng.js';
 import { randomItems } from './settings.js';
-import { STASH_SIZE, type GameEvent, type GameState, type ItemId, type MapDef } from './types.js';
+import { STASH_SIZE, type Character, type GameEvent, type GameState, type ItemId, type MapDef } from './types.js';
 
 /**
  * What the player whose turn it is can ask for. This is the whole conversation between a player and the
@@ -14,8 +14,11 @@ import { STASH_SIZE, type GameEvent, type GameState, type ItemId, type MapDef } 
  * Double Roll).
  */
 export type Action =
-  /** Use the item in `slot` (0..2) before rolling. Timo's Cannon also needs the `square` it fires at. */
-  | { readonly type: 'use_item'; readonly slot: number; readonly square?: number }
+  /**
+   * Use the item in `slot` (0..2) before rolling. Timo's Cannon also needs the `square` it fires at; the Mud Puddle
+   * and Sticky Fingers need the `target` player.
+   */
+  | { readonly type: 'use_item'; readonly slot: number; readonly square?: number; readonly target?: Character }
   /** Roll the dice. After a Double Roll was used this rolls both dice and waits for `choose_roll`. */
   | { readonly type: 'roll' }
   /** After a Double Roll: keep roll number `keep` (0 or 1) and play the turn with it. */
@@ -64,6 +67,12 @@ export function applyAction(state: GameState, action: Action, rng: Rng): TurnRes
           throw new ActionError('Pick a square with at least one player on it.');
         }
         return useItem(state, action.slot, rng, { square: action.square });
+      }
+      if (ITEMS[item].targeting === 'player') {
+        if (action.target === undefined || !itemTargets(state, item).includes(action.target)) {
+          throw new ActionError('Pick a player this item can be used on.');
+        }
+        return useItem(state, action.slot, rng, { character: action.target });
       }
       return useItem(state, action.slot, rng);
     }
@@ -129,8 +138,8 @@ function endGiftTurn(state: GameState, events: readonly GameEvent[]): TurnResult
     ownTurn: true,
     gift: null,
   };
-  const { current, pending } = startNextTurn(state.settings, scene, state.current);
-  return { state: { ...state, players: scene.players, current, pending, turn: freshTurn() }, events: scene.events };
+  const { current, pending, turn } = startNextTurn(state.settings, scene, state.current);
+  return { state: { ...state, players: scene.players, current, pending, turn }, events: scene.events };
 }
 
 /**

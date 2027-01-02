@@ -17,7 +17,7 @@ import {
  * so they cannot disagree about the shape of a message. Bump `PROTOCOL_VERSION` when a message changes in
  * a way an older page cannot understand: the server then tells the page to reload.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 // ---------------------------------------------------------------------------------------------------
 // Browser → server. Everything here comes from the network, so it is checked (zod) before it is used.
@@ -38,7 +38,7 @@ export const settingsSchema = z.strictObject({
 
 /** What a player asks for during a game (see `Action` in the rules). */
 export const actionSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('use_item'), slot, square: z.number().int().optional() }),
+  z.strictObject({ type: z.literal('use_item'), slot, square: z.number().int().optional(), target: characterSchema.optional() }),
   z.strictObject({ type: z.literal('roll') }),
   z.strictObject({ type: z.literal('choose_roll'), keep: z.number().int().min(0).max(1) }),
   /** A bonus item: the item, or `null` for "none"; `replace` = the slot to empty when the stash is full. */

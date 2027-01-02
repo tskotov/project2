@@ -66,7 +66,16 @@ export interface MapDef {
 }
 
 /** IDs of special items (what each one does is defined in `items.ts`). */
-export const ITEM_IDS = ['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll'] as const;
+export const ITEM_IDS = [
+  'lucky_eight',
+  'timos_cannon',
+  'energy_shield',
+  'double_roll',
+  'tiny_three',
+  'snake_charm',
+  'mud_puddle',
+  'sticky_fingers',
+] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
 
 /** A player can hold this many items. A slot is an item or null (free). */
@@ -96,6 +105,10 @@ export interface PlayerState {
    * raised when the item is used and drops when the turn comes back to this player.
    */
   readonly shielded: boolean;
+  /** Under a Snake Charm: the next snake this player lands on does nothing (it lasts until it is used). */
+  readonly charmed: boolean;
+  /** Hit by a Mud Puddle: the die is a D3 on this player's next turn (then the mud is gone). */
+  readonly muddy: boolean;
 }
 
 /** What has happened so far in the current player's turn (reset when the turn passes). */
@@ -211,6 +224,21 @@ export type GameEvent =
   | { readonly type: 'item_skipped'; readonly character: Character }
   /** The turn came back to a player: their Energy Shield is gone. */
   | { readonly type: 'shield_down'; readonly character: Character }
+  /** A Snake Charm saved the player from the snake on `square`: they stay there and the charm is used up. */
+  | { readonly type: 'snake_charmed'; readonly character: Character; readonly square: number }
+  /** A Mud Puddle hit `target`: their next roll is a D3. */
+  | { readonly type: 'mud_thrown'; readonly character: Character; readonly target: Character }
+  /** The turn came to a muddy player: their die is a D3 this turn, and the mud is gone. */
+  | { readonly type: 'mud_roll'; readonly character: Character }
+  /** Sticky Fingers: `thief` took the item in the victim's `fromSlot` (it goes to the thief's `slot`). */
+  | {
+      readonly type: 'item_stolen';
+      readonly character: Character;
+      readonly victim: Character;
+      readonly item: ItemId;
+      readonly slot: number;
+      readonly fromSlot: number;
+    }
   | {
       readonly type: 'move';
       readonly character: Character;
@@ -224,6 +252,10 @@ export type GameEvent =
 
 /** A single turn cannot trigger more than this many effects (special squares, snakes, ladders). */
 export const MAX_CHAIN_EFFECTS = 10;
+
+/** The sides of the die on the turn of a muddy player, and under a Tiny Three. */
+export const MUD_DICE_SIDES = 3;
+export const TINY_DICE_SIDES = 3;
 
 /** A player stuck in Quicksand gets out by rolling at least this much. */
 export const QUICKSAND_ESCAPE = 4;

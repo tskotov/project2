@@ -36,8 +36,12 @@ special:
   - { square: 47, type: min }
 
 # The items that can be found on this map (the dev "I" button offers these).
+# No Snake Charm here: this map has no snakes.
 items:
   - lucky_eight
   - timos_cannon
   - energy_shield
   - double_roll
+  - tiny_three
+  - mud_puddle
+  - sticky_fingers

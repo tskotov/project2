@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MapValidationError, parseMap } from './map.js';
 import { parseMapFiles } from './mapset.js';
+import { ITEM_IDS } from './types.js';
 
 const starterText = readFileSync(new URL('../../maps/starter-42.yaml', import.meta.url), 'utf8');
 
@@ -49,7 +50,7 @@ describe('starter map file', () => {
       { square: 33, type: 'min' },
       { square: 39, type: 'campfire' },
     ]);
-    expect(map.items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
+    expect(map.items).toEqual([...ITEM_IDS]);
   });
 });
 
@@ -60,6 +61,19 @@ describe('maps folder', () => {
 
   it('has at least one map', () => {
     expect(files.length).toBeGreaterThan(0);
+  });
+
+  it('offers the Snake Charm only on maps that have snakes', () => {
+    for (const file of files) {
+      const map = parseMap(readFileSync(new URL(file, dir), 'utf8'));
+      if (map.snakes.length === 0) expect(map.items, file).not.toContain('snake_charm');
+    }
+  });
+
+  it('offers every item on the maps with snakes (Map 42 and Classic 100)', () => {
+    for (const file of ['starter-42.yaml', 'classic-100.yaml']) {
+      expect(parseMap(readFileSync(new URL(file, dir), 'utf8')).items, file).toEqual([...ITEM_IDS]);
+    }
   });
 
   it('only has valid maps, with different ids and names', () => {
@@ -95,7 +109,7 @@ describe('parseMap', () => {
   });
 
   it('offers every item when the map has no item list', () => {
-    expect(parseMap(mapText('')).items).toEqual(['lucky_eight', 'timos_cannon', 'energy_shield', 'double_roll']);
+    expect(parseMap(mapText('')).items).toEqual([...ITEM_IDS]);
   });
 
   it('reads the item list of the map', () => {
