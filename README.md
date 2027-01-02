@@ -223,11 +223,11 @@ Not needed for the MVP. To be revisited after it.
 
 ### In scope
 - **Platform:** desktop browser only.
-- **Board:** two maps, **Map 42** (42 squares, zigzag, with snakes and ladders) and **Spiral** (49 squares, a 7 × 7 spiral), both loaded from map files (see *Map file* and *The maps* below).
+- **Board:** three maps, **Map 42** (42 squares, zigzag, with snakes and ladders), **Classic 100** (the long 10 × 10 board) and **Spiral** (49 squares, a 7 × 7 spiral), all loaded from map files (see *Map file* and *The maps* below).
 - **Players:** **2 to 6**, any mix of humans and AI, with at least one human (for example 5 humans, or 3 humans + 1 AI, or 1 human + 5 AI).
 - **Game setup (the New Game window):** when the player clicks **Start Game** in the start menu, a pop-up window called **New Game** opens over the menu (Esc, Cancel, or a click outside closes it). It sets:
   - **Players:** like in Heroes of Might and Magic III, each of the six character slots (Lila, Luna, May, Jake, Alex, Zoro) is set to **Human**, **AI**, or **Empty**. The game needs 2–6 players and at least one Human. A **Random** button gives the same seats to random characters. Each row shows the **head** of the character (a round portrait with a ring in the character's color) on the left of the name. Characters are cosmetic.
-  - **Map:** which map to play. The list shows every file in the `maps` folder by its `name` (sorted by name, so Map 42 comes first), and a new map file appears there by itself. Under the list, a **hint describes the chosen map**: its size and layout (for example "49 squares · 7 × 7 spiral") and a pill for every kind of square it has with the count (for example "Min Square ×8", "Mice Square ×3"). Hovering a pill says what that square does. The hint is **worked out from the map itself** (every square is asked what it is), so any future map, or any future kind of square, is listed automatically and nobody has to keep a list up to date.
+  - **Map:** which map to play. The list shows every file in the `maps` folder by its `name` (the **default map**, Map 42, comes first, and the others follow sorted by name), and a new map file appears there by itself. Under the list, a **hint describes the chosen map**: its size and layout (for example "49 squares · 7 × 7 spiral") and a pill for every kind of square it has with the count (for example "Min Square ×8", "Mice Square ×3"). Hovering a pill says what that square does. The hint is **worked out from the map itself** (every square is asked what it is), so any future map, or any future kind of square, is listed automatically and nobody has to keep a list up to date.
   - **Items:** the item settings (starting items, and the bonus items switch with *Items per bonus*, *Bonus every X turns* and *First bonus on turn*), with a one-line summary of what they mean. See *Choosing items*.
   After **Start game**, every human chooses their starting items (when there are any), then the game starts.
   The window remembers the last choice (also the item settings), so "Change players" on the result screen reopens it as it was.
@@ -273,7 +273,7 @@ The genders and looks are only a proposal: the characters are cosmetic and can b
 **Taras (switched off for now).** A seventh character, a winged **arbiter** (a radiant guardian in the spirit of a holy judge-knight, but an original design): silver-white hair, golden eyes, a golden halo, big white and blue-grey wings with gold tips, white armor with gold trim and a golden sun on the chest, a navy tabard, and a glowing sword. The first version was thought to **look too feminine**, so he is **not in the game yet**: he cannot be picked, and the game still has six characters and 2 to 6 players. His drawing is kept in the code (`DISABLED_LOOKS` in `figureArt.ts`) and is tested, and the note at `CHARACTERS` in `rules/types.ts` says how to turn him on. He is to be redesigned (for example a more masculine face and build, shorter hair without the long locks) before he is turned on.
 
 ### Map file
-Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml` and is called **Map 42** (its `name`). Every `.yaml` file in the `maps` folder is offered in the New Game window, sorted by `name`, so a new map is just a new file (with its own `id` and `name`).
+Maps are defined in a plain-text file, so they can be edited by hand without touching the code. The MVP map lives in `maps/starter-42.yaml` and is called **Map 42** (its `name`). Every `.yaml` file in the `maps` folder is offered in the New Game window (and in the lobby of an online game), so a new map is just a new file (with its own `id` and `name`). The list starts with the **default map**, the one a new game or a new room starts with (the map file that says `default: true`; only one map can), and the others follow sorted by `name`. The page and the server build the list the same way (`parseMapFiles`), so they agree on the default.
 
 **Format: YAML (recommended).** It allows comments (useful for noting why a snake is where it is), is easy to read and edit, and is validated when the game loads, with clear error messages. JSON would also work with exactly the same structure, but has no comments.
 
@@ -281,6 +281,9 @@ Maps are defined in a plain-text file, so they can be edited by hand without tou
 # maps/starter-42.yaml
 id: starter-42
 name: Map 42
+
+# The map a new game starts with (only one map can say this).
+default: true
 
 # Squares are numbered 1..squares. The start is position 0 and is not a square.
 squares: 42
@@ -343,6 +346,7 @@ In both layouts the start is just before square 1, outside the grid.
 - A snake or special square cannot sit on the last square, because reaching it finishes the game (a ladder may end there).
 - A spiral fills its grid (`squares` is a multiple of `columns`).
 - An item is not listed twice in `items`.
+- Only one map of the folder has `default: true` (checked when the set of files is read).
 - Unknown keys, unknown special square types and unknown item IDs are rejected, which catches typos.
 
 ### The maps
@@ -350,9 +354,16 @@ In both layouts the start is just before square 1, outside the grid.
 | Map | File | Squares | What is on it |
 |---|---|---|---|
 | **Map 42** | `maps/starter-42.yaml` | 42, zigzag, 7 × 6 | 3 ladders, 4 snakes, 13 Womp Womp, 2 Min Squares, 2 Mice Squares, 1 Reroll Square (27), **1 Gift Box (7), 1 Quicksand (25), 1 Campfire (39)** |
+| **Classic 100** | `maps/classic-100.yaml` | 100, zigzag, 10 × 10 | 8 ladders (the last, 80 → 100, ends on the finish), 8 snakes, 13 Womp Womp, 3 Min Squares (27, 58, 84), 3 Mice Squares (22, 46, 71), 2 Reroll Squares (35, 68), 3 Gift Boxes (7, 41, 77), 3 Quicksand (38, 60, 91), 2 Campfires (31, 66). The long map: about 20 rounds with 2 players and 26 with 6 (Map 42 is about 11 to 16). |
 | **Spiral** | `maps/spiral-49.yaml` | 49, spiral, 7 × 7, with walls | **No snakes or ladders.** 1 Womp Womp (square 13), 8 Min Squares (5, 12, 18, 28, 33, 37, 43, 47), 3 Mice Squares (8, 24, 39), 2 Reroll Squares (21, 29). The finish (49) is in the middle. |
 
 **Design notes for the Spiral:** no Min Square has a special square in the 3 squares before it, so a Min Square never pushes a player onto another special square (the Mice Squares are 8, 24 and 39, the Womp Womp is 13). A test checks this and also that the map has exactly the squares listed above.
+
+**Design notes for Classic 100** (a test checks them and the exact squares):
+- Ladder tops and snake tails are on plain squares (so nothing chains). The 3 squares before each Min Square (24–26, 55–57, 81–83) have no snake head, ladder bottom or special square.
+- Short and long ladders (+18 to +26) and snakes (−11 to −26) are mixed. The last ladder (80 → 100) ends on the finish, and the last snake (97 → 79) drops a player just before its foot.
+- **Gift Boxes** (7, 41, 77): one early, one in the middle and one late, so items keep coming in a long game. **Quicksand** (38, 60, 91): 38 is one step after the top of the ladder 16 → 37; 91 is near the end. **Campfires** (31, 66): a rest from Timo's Cannon before the middle snakes, and one before the snake head on 67. The Campfire only matters when several humans play (the computer does not use items).
+- Game length (400 computer-only games per size): a median of 20 / 26 / 27 rounds for 2 / 4 / 6 players, 10% to 90% of games between 13 and 35 rounds.
 
 **Design notes for Map 42** (not enforced by the loader):
 - Ladder tops and snake tails never sit on a special square or on the bottom of a ladder / head of a snake, so there are no chained effects.
@@ -436,7 +447,7 @@ The MVP is finished when:
 5. Ladders and snakes move the token correctly, as defined in the map file.
 6. Min Square moves the token back 1–3 squares (random), and 13 Womp Womp sends it to the start.
 7. The game ends when only one player is left who has not finished, shows the final ranking, and offers "play again".
-8. The maps are loaded from the `maps` folder (one map, Map 42, to choose from), and an invalid map gives a clear error.
+8. The maps are loaded from the `maps` folder (Map 42, Classic 100 and the Spiral to choose from), and an invalid map gives a clear error.
 9. Automated tests cover movement, finishing and ranking, ladders, snakes, both special squares, the chain limit, turn order, and map validation, using fixed dice rolls.
 
 ### Questions for the MVP

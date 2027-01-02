@@ -6,6 +6,7 @@ import { SQUARE_INFO, describeSquare, summarizeMap } from './squareInfo.js';
 const read = (file: string): string => readFileSync(new URL(`../../maps/${file}`, import.meta.url), 'utf8');
 const map = parseMap(read('starter-42.yaml'));
 const spiral = parseMap(read('spiral-49.yaml'));
+const classic = parseMap(read('classic-100.yaml'));
 
 describe('square descriptions', () => {
   it('exist for every kind of square, including every special square type', () => {
@@ -75,6 +76,31 @@ describe('map summary (the hint in the New Game window)', () => {
       Quicksand: 1,
       Campfire: 1,
     });
+  });
+
+  it('lists everything on Classic 100', () => {
+    const summary = summarizeMap(classic);
+    expect(summary.squares).toBe(100);
+    expect(summary.size).toBe('10 × 10 zigzag');
+    expect(counts(classic)).toEqual({
+      Ladder: 8,
+      Snake: 8,
+      'Min Square': 3,
+      'Womp Womp': 1,
+      Reroll: 2,
+      'Mice Square': 3,
+      'Gift Box': 3,
+      Quicksand: 3,
+      Campfire: 2,
+    });
+  });
+
+  it('describes every square of Classic 100', () => {
+    for (let square = 0; square <= classic.squares; square++) {
+      const { name, text } = describeSquare(classic, square);
+      expect(name, `square ${square}`).not.toBe('');
+      expect(text, `square ${square}`).not.toMatch(/null|undefined|NaN|Coming soon/);
+    }
   });
 
   it('lists everything on the Spiral', () => {

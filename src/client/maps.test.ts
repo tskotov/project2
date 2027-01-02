@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseMap } from '../rules/index.js';
+import { loadMapsFromDisk } from '../server/maps.js';
 import { loadMaps } from './maps.js';
 
 describe('loadMaps', () => {
@@ -15,13 +17,21 @@ describe('loadMaps', () => {
     expect(loaded.map((m) => m.id).sort()).toEqual(onDisk.map((m) => m.id).sort());
   });
 
-  it('has Map 42 and the Spiral', () => {
-    expect(loadMaps().map((m) => m.name)).toEqual(expect.arrayContaining(['Map 42', 'Spiral']));
+  it('has Map 42, Classic 100 and the Spiral', () => {
+    expect(loadMaps().map((m) => m.name)).toEqual(expect.arrayContaining(['Map 42', 'Classic 100', 'Spiral']));
   });
 
-  it('sorts the maps by name, so Map 42 stays the first one', () => {
-    const names = loadMaps().map((m) => m.name);
-    expect(names[0]).toBe('Map 42');
-    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+  it('lists the default map (Map 42) first, and the others sorted by name', () => {
+    const maps = loadMaps();
+    expect(maps[0]?.id).toBe('starter-42');
+    expect(maps.filter((m) => m.default === true).map((m) => m.id)).toEqual(['starter-42']);
+    const rest = maps.slice(1).map((m) => m.name);
+    expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+  });
+
+  it('gives the page and the server the same list in the same order, so they agree on the default map', () => {
+    const server = loadMapsFromDisk(fileURLToPath(dir));
+    expect(server.map((m) => m.id)).toEqual(loadMaps().map((m) => m.id));
+    expect(server[0]?.id).toBe('starter-42');
   });
 });

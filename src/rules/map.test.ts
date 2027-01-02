@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MapValidationError, parseMap } from './map.js';
+import { parseMapFiles } from './mapset.js';
 
 const starterText = readFileSync(new URL('../../maps/starter-42.yaml', import.meta.url), 'utf8');
 
@@ -161,5 +162,31 @@ describe('parseMap', () => {
   it('reports every problem at once', () => {
     const issues = issuesOf(mapText('ladders:\n  - { from: 8, to: 4 }\nsnakes:\n  - { from: 4, to: 8 }'));
     expect(issues.length).toBe(2);
+  });
+});
+
+describe('the default map of a set of map files', () => {
+  const file = (id: string, name: string, extra = ''): [string, string] => [
+    `${id}.yaml`,
+    `id: ${id}\nname: ${name}\nsquares: 10\nlayout: { type: zigzag, columns: 5 }\n${extra}`,
+  ];
+
+  it('comes first, and the others follow sorted by name', () => {
+    const maps = parseMapFiles([file('a', 'Alpha'), file('z', 'Zed', 'default: true\n'), file('m', 'Middle')]);
+    expect(maps.map((m) => m.id)).toEqual(['z', 'a', 'm']);
+    expect(maps[0]?.default).toBe(true);
+  });
+
+  it('is not needed: without one the maps are sorted by name', () => {
+    const maps = parseMapFiles([file('z', 'Zed'), file('a', 'Alpha')]);
+    expect(maps.map((m) => m.id)).toEqual(['a', 'z']);
+  });
+
+  it('can be set on only one map', () => {
+    expect(() => parseMapFiles([file('a', 'Alpha', 'default: true\n'), file('b', 'Beta', 'default: true\n')])).toThrow(/Only one map can be the default/);
+  });
+
+  it('must be true or false', () => {
+    expect(issuesOf('id: s\nname: S\nsquares: 10\ndefault: yes please\nlayout: { type: zigzag, columns: 5 }\n').join(' ')).toMatch(/default/);
   });
 });

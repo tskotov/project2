@@ -1,0 +1,67 @@
+# Classic 100: the familiar 10 x 10 board, with this game's special squares. The long map: about 20 rounds
+# with 2 players and 26 with 6 (Map 42 is about 11 to 16), good for an online game with 4 to 6 players.
+id: classic-100
+name: Classic 100
+
+# Squares are numbered 1..squares. The start is position 0 and is not a square.
+squares: 100
+
+# Row 1 runs left to right, row 2 right to left, ... (10 rows of 10).
+layout:
+  type: zigzag
+  columns: 10
+
+# A ladder moves the player up, a snake moves the player down. Short and long ones are mixed, so the board has
+# both small and big swings. The last ladder ends on the finish. Ladder tops and snake tails never sit on a
+# special square, a ladder bottom or a snake head, so they do not chain.
+ladders:
+  - { from: 3,  to: 21 }
+  - { from: 9,  to: 32 }
+  - { from: 16, to: 37 }
+  - { from: 29, to: 50 }
+  - { from: 43, to: 64 }
+  - { from: 52, to: 73 }
+  - { from: 63, to: 89 }
+  - { from: 80, to: 100 }
+
+snakes:
+  - { from: 19, to: 8 }
+  - { from: 34, to: 14 }
+  - { from: 45, to: 20 }
+  - { from: 54, to: 33 }
+  - { from: 67, to: 48 }
+  - { from: 74, to: 51 }
+  - { from: 88, to: 62 }
+  - { from: 97, to: 79 }   # the tail is just before the ladder on 80
+
+# Special squares. `type` is the square's ID in the game rules.
+# The 3 squares before each Min Square (24-26, 55-57, 81-83) have no snake head, ladder bottom or special square,
+# so a push back never sets off another effect. The new squares are spread over the whole board:
+#  - Gift Boxes (7, 41, 77): one early, one in the middle, one late, so items keep coming in a long game.
+#  - Quicksand (38, 60, 91): 38 is one step after the top of the ladder 16 -> 37; 91 is near the end.
+#  - Campfires (31, 66): a rest from Timo's Cannon before the middle snakes, and one before the snake on 67.
+special:
+  - { square: 7,  type: gift_box }
+  - { square: 13, type: womp_womp }
+  - { square: 22, type: mice }
+  - { square: 27, type: min }
+  - { square: 31, type: campfire }
+  - { square: 35, type: reroll }
+  - { square: 38, type: quicksand }
+  - { square: 41, type: gift_box }
+  - { square: 46, type: mice }
+  - { square: 58, type: min }
+  - { square: 60, type: quicksand }
+  - { square: 66, type: campfire }
+  - { square: 68, type: reroll }
+  - { square: 71, type: mice }
+  - { square: 77, type: gift_box }
+  - { square: 84, type: min }
+  - { square: 91, type: quicksand }
+
+# The items that can be found on this map. Leave the list out to allow every item.
+items:
+  - lucky_eight
+  - timos_cannon
+  - energy_shield
+  - double_roll

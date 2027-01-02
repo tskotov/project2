@@ -19,6 +19,7 @@ const link = z.strictObject({ from: int, to: int });
 const mapSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
+  default: z.boolean().optional(),
   squares: int.min(2),
   layout: z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('zigzag'), columns: int.min(1) }),

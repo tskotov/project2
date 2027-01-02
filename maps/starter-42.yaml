@@ -3,6 +3,9 @@
 id: starter-42
 name: Map 42
 
+# The map a new game starts with (only one map can say this).
+default: true
+
 # Squares are numbered 1..squares. The start is position 0 and is not a square.
 squares: 42
 

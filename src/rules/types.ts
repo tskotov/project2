@@ -50,6 +50,11 @@ export type MapLayout =
 export interface MapDef {
   readonly id: string;
   readonly name: string;
+  /**
+   * The map a new game starts with (the first one in the New Game window and in a new room). At most one map of
+   * a set can have it (see `parseMapFiles`); without one, the maps are listed by name and the first is the default.
+   */
+  readonly default?: boolean;
   /** Squares are numbered 1..squares. The start is position 0 and is not a square. */
   readonly squares: number;
   readonly layout: MapLayout;
